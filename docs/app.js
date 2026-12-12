@@ -208,7 +208,7 @@ $('save').onclick=async()=>{
       if(data.error)return fail()
       if(data.status)return message(data.status)
       result=URL.createObjectURL(new Blob([data],{type:'video/mp4'}))
-      document.querySelector('video').src=document.querySelector('a').href=result
+      document.querySelector('video').src=document.querySelector('a[download]').href=result
       $('result').hidden=false
       finish('Готово! Проверьте ролик и скачайте его.')
       $('result').scrollIntoView()

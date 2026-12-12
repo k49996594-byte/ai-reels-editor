@@ -23,8 +23,8 @@ with sync_playwright() as p:
  t.click('#save')
  t.wait_for_function("document.querySelector('#cancel').hidden",timeout=90000)
  print(t.inner_text('#status'))
- if t.is_visible('a'):
-  with t.expect_download() as d:t.click('a')
+ if t.is_visible('a[download]'):
+  with t.expect_download() as d:t.click('a[download]')
   d.value.save_as('test.mp4')
 streams=json.loads(sp.check_output(['ffprobe','-v','error','-show_streams','-of','json','test.mp4']))['streams']
 v,a=streams
