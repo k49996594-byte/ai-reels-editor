@@ -42,3 +42,28 @@ video{display:block;width:180px;margin-bottom:22px}
 [hidden]{display:none!important}
 @media(max-width:850px){#desk{grid-template-columns:1fr}header span,small{display:none}header{justify-content:space-between}section,article{padding:16px}#list{max-height:220px}}
 .license{background:none;color:#b1b3c3;font:12px system-ui;padding:0}
+#assistant{margin-top:16px}
+#assistant h2{margin:0;color:var(--mint)}
+#assistant .row{flex-wrap:wrap;gap:10px}
+#assistant .row label{flex:1;min-width:66px}
+#undo{margin-left:auto}
+.columns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin:22px 0}
+.columns>div{border-top:1px solid #414252;padding-top:20px}
+select{width:100%;display:block;background:#111218;color:white;padding:10px;margin:6px 0 14px;border-radius:8px;border:1px solid #383946}
+input[type=checkbox]{display:inline;width:auto;margin-right:6px}
+input[type=color]{height:34px;background:none;border:none}
+#plan,#apply{color:#0c2920;background:var(--mint)}
+#notice,#phase{color:var(--mint);white-space:pre-line;font-size:15px}
+#words,#changes{max-height:310px;overflow:auto;margin:12px 0}
+#words>div,#changes>div{display:flex;gap:6px;align-items:center;margin:6px 0}
+#words input{margin:0;min-width:0;padding:8px}
+#words input[type=number]{width:94px}
+#words button,#changes button,#examples button{padding:8px}
+#words button[aria-pressed=true]{color:var(--mint);background:#21463c}
+#changes label{color:white;width:auto}
+details,#review,#transcript{margin-top:18px}
+summary{cursor:pointer;color:#c1b3ff}
+#examples button{display:block;margin:6px 0;text-align:left}
+#busy{padding:16px;background:#242737;position:sticky;bottom:10px;border-radius:12px}
+@media(max-width:850px){.columns{grid-template-columns:1fr}#words input[type=number]{width:60px;padding:4px}#words button{padding:5px}}
+.jump{background:#292c39;color:#bcb1ff} #target{overflow-wrap:anywhere} @media(max-width:520px){header{gap:6px;flex-wrap:wrap}header a,header button{font-size:12px;padding:10px 7px}header strong{font-size:18px}#assistant .row label{min-width:60px}}

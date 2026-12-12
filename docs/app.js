@@ -45,6 +45,7 @@ function draw(){
   if(v.readyState>=2){
     ctx.drawImage(v,...crop(current),0,0,1080,1920)
     title(ctx,current.caption)
+    previewWord(current,v.currentTime)
   }
   const t=total(clips.slice(0,clips.indexOf(current)))+Math.max(0,Math.min(duration(current),v.currentTime-current.start))
   $('seek').max=total()
@@ -52,6 +53,7 @@ function draw(){
   $('clock').value=time(t)+' / '+time(total())
 }
 function stop(){
+  stop.until=null
   playing=false
   current?.v.pause()
   $('play').textContent='▶'
@@ -74,14 +76,16 @@ function list(){
     }
     button((i+1)+' · '+duration(c).toFixed(2)+' с · '+c.file.name,()=>select(c))
     for(const d of [-1,1])button(d<0?'↑':'↓',()=>{
+      checkpoint()
       clips.splice(i,1)
       clips.splice(i+d,0,c)
       invalidate()
       select(c)
     },!clips[i+d])
     button('Удалить',()=>{
+      checkpoint()
       clips.splice(i,1)
-      if(!clips.some(a=>a.v===c.v))URL.revokeObjectURL(c.v.src)
+
       invalidate()
       select(clips[i]||clips.at(-1))
     })
@@ -91,6 +95,7 @@ function list(){
 function select(c,t=c?.start){
   stop()
   current=c
+  syncAI()
   list()
   if(!c){
     ctx.clearRect(0,0,1080,1920)
@@ -108,6 +113,7 @@ async function load(files){
   stop()
   invalidate()
   $('desk').disabled=$('save').disabled=true
+  syncAI()
   const failed=[],first=clips.length
   for(const file of files){
     const v=document.createElement('video')
@@ -124,6 +130,7 @@ async function load(files){
       continue
     }
     v.onseeked=draw
+    if(clips.length===first)checkpoint()
     clips.push({file,v,start:0,end:Math.floor(v.duration*100)/100,x:50,y:50,zoom:1,caption:''})
   }
   $('desk').disabled=false
@@ -143,13 +150,18 @@ for(const id of fields)$(id)[['start','end'].includes(id)?'onchange':'oninput']=
     return message('Оставьте минимум 0,1 с в пределах исходника до '+c.v.duration.toFixed(2)+' с.')
   }
   invalidate()
+  if(!$(id).dirty)checkpoint()
+  $(id).dirty=true
   c[id]=value
   if(id==='start'||id==='end'){
     c.v.currentTime=id==='start'?value:value-.04
+    $(id).dirty=false
+    syncAI(true)
     list()
   }
   draw()
 }
+for(const id of ['caption','zoom','x','y'])$(id).onchange=()=>$(id).dirty=false
 $('seek').oninput=e=>{
   let t=+e.target.value
   for(const c of clips){
@@ -161,6 +173,7 @@ $('split').onclick=()=>{
   stop()
   const c=current,t=+c.v.currentTime.toFixed(2)
   if(t-c.start<.09999||c.end-t<.09999)return message('Передвиньте ползунок минимум на 0,1 с от края фрагмента.')
+  checkpoint()
   const right={...c,start:t}
   c.end=t
   clips.splice(clips.indexOf(c)+1,0,right)
@@ -170,6 +183,7 @@ $('split').onclick=()=>{
 function tick(){
   const c=current
   draw()
+  if(stop.until&&c.v.currentTime>=stop.until)return stop()
   if(c.v.ended||c.v.currentTime>=c.end){
     const next=clips[clips.indexOf(c)+1]
     if(!next)return stop()
@@ -190,6 +204,7 @@ function finish(s){
   worker?.terminate()
   worker=null
   $('desk').disabled=$('save').disabled=false
+  syncAI()
   $('cancel').hidden=true
   message(s)
 }
@@ -198,11 +213,15 @@ $('save').onclick=async()=>{
   stop()
   invalidate()
   $('desk').disabled=$('save').disabled=true
+  syncAI()
+  asr?.terminate()
+  asr=null
   $('cancel').hidden=false
+  $('cancel').scrollIntoView({block:'center'})
   message('Подготовка экспорта… Оставьте вкладку открытой.')
   const fail=()=>finish('Ошибка экспорта. Попробуйте короткое видео MP4 и проверьте доступную память.')
   try{
-    const job=worker=new Worker('export.js')
+    const job=worker=new Worker('export.js?v=2')
     job.onerror=fail
     job.onmessage=({data})=>{
       if(data.error)return fail()
@@ -221,7 +240,9 @@ $('save').onclick=async()=>{
       title(layer.getContext('2d'),c.caption)
       const png=await new Promise(resolve=>layer.toBlob(resolve))
       if(job!==worker)return
-      parts.push({file:c.file,start:c.start,len:duration(c),crop:crop(c),png})
+      const subtitles=await sequence(c,job)
+      if(job!==worker)return
+      parts.push({...subtitles,smooth:c.smooth,file:c.file,start:c.start,len:duration(c),crop:crop(c),png})
     }
     job.postMessage(parts)
   }catch{fail()}
