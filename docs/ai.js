@@ -10,7 +10,7 @@ function release(old){
   for(const {v} of old)if(!used.has(v))URL.revokeObjectURL(v.src)
 }
 function checkpoint(){
-  historyStack.push({clips:clips.map(c=>({...c})),index:clips.indexOf(current),t:current?.v.currentTime})
+  historyStack.push({backing,clips:clips.map(c=>({...c})),index:clips.indexOf(current),t:current?.v.currentTime})
   if(historyStack.length>15)release(historyStack.shift().clips)
   $('undo').disabled=false
 }
@@ -21,12 +21,13 @@ function closePlan(){
 }
 function syncAI(force=false){
   const c=current
+  $('studio').disabled=$('desk').disabled
   $('ai').disabled=!c||$('desk').disabled
   $('undo').disabled=!historyStack.length||$('desk').disabled
   const changed=force||bound!==c
   if(changed){closePlan();note('')}
   bound=c
-  $('target').textContent=c?'Выбран фрагмент '+(clips.indexOf(c)+1)+' · '+c.file.name+' · '+duration(c).toFixed(2)+' с. Изменения относятся к нему.':'Добавьте видео и выберите фрагмент.'
+  $('target').textContent=c?'Выбран фрагмент '+(clips.indexOf(c)+1)+' · '+c.file.name+' · '+duration(c).toFixed(2)+' с. Для всего ролика отметьте «Все фрагменты».':'Добавьте видео и выберите фрагмент.'
   if(!changed)return
   $('words').replaceChildren()
   $('transcript').hidden=true
@@ -78,6 +79,7 @@ function syncAI(force=false){
 $('undo').onclick=()=>{
   const state=historyStack.pop()
   invalidate()
+  backing=state.backing
   release(clips.splice(0,clips.length,...state.clips))
   select(clips[state.index],state.t)
   note('Действие отменено.')
@@ -132,7 +134,7 @@ function previewWord(c,t){
 async function sequence(c,job){
   const s=styleOf(c),events=new Map()
   if(!s.visible||!c.words?.length)return {}
-  const at=t=>Math.round(Math.max(0,t-c.start)*25)
+  const at=t=>Math.round(Math.max(0,t-c.start)*25/(c.rate||1))
   events.set(0,null)
   for(const w of c.words.filter(w=>inside(c,w)&&w.text)){
     const start=at(w.start),end=Math.max(start+1,at(w.end))
@@ -269,7 +271,7 @@ function review(c,items){
     input.checked=!!item.checked
     label.append(input,item.label)
     if(!item.change){
-      row.append(listen(c,()=>item.start,()=>item.end))
+      if(!item.owner||item.owner===c)row.append(listen(c,()=>item.start,()=>item.end))
       label.append(' · удалить '+item.start.toFixed(2)+'–'+item.end.toFixed(2)+' с')
     }
     row.append(label)
@@ -277,29 +279,6 @@ function review(c,items){
   }
 }
 $('dismiss').onclick=()=>{closePlan();note('')}
-$('apply').onclick=()=>{
-  const chosen=planItems.filter(a=>a.input.checked)
-  if(!chosen.length)return note('Отметьте изменения в плане.')
-  const c={...current}
-  chosen.forEach(a=>a.change?.(c))
-  let start=c.start
-  const parts=[]
-  for(const cut of chosen.filter(a=>!a.change).sort((a,b)=>a.start-b.start)){
-    if(cut.start-start>=.1)parts.push({...c,start,end:cut.start})
-    start=Math.max(start,cut.end)
-  }
-  if(c.end-start>=.1)parts.push({...c,start})
-  if(!parts.length)return note('Слишком короткий остаток. Снимите часть отметок.')
-  if(chosen.some(a=>!a.change))parts.forEach(p=>{
-    p.smooth=true
-    if(p.words)p.words=p.words.filter(w=>Math.min(w.end,p.end)-Math.max(w.start,p.start)>.03)
-  })
-  checkpoint()
-  invalidate()
-  clips.splice(clips.indexOf(current),1,...parts)
-  select(parts[0])
-  note('План применён. Осталось '+total(parts).toFixed(2)+' с. Для возврата нажмите «Отменить действие».')
-}
 async function analyze(cmd,direct=false){
   stop()
   closePlan()
@@ -347,5 +326,5 @@ async function analyze(cmd,direct=false){
   }
 }
 $('transcribe').onclick=()=>analyze({},true)
-$('plan').onclick=()=>analyze(parse($('brief').value))
+
 $('silence').onclick=()=>analyze({min:+$('threshold').value})

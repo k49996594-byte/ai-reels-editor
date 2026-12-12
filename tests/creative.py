@@ -1,0 +1,108 @@
+"""Проверка монтажа в Chromium без WebGPU с тестовыми медиа."""
+import tempfile,os,subprocess as sp,array,math
+folder=tempfile.TemporaryDirectory()
+os.chdir(folder.name)
+os.environ['XDG_CACHE_HOME']=folder.name
+def create(*args):
+ sp.run(['ffmpeg','-loglevel','error',*args],check=True)
+def generator(name,source):
+ create('-f','lavfi','-i',source,name)
+create('-f','lavfi','-i','color=red:s=360x640:d=1','-f','lavfi','-i','color=blue:s=360x640:d=1','-f','lavfi','-i','color=green:s=360x640:d=1','-filter_complex',"[0][1][2]concat=n=3:v=1:a=0,drawtext=text='TEST WORDS':fontsize=40:fontcolor=white:borderw=4:x=40:y=440",'ref.mp4')
+create('-f','lavfi','-i','testsrc2=s=320x480:r=30:d=4','-f','lavfi','-i','sine=frequency=450:duration=4','-af',"volume='if(between(t,1,2),0,1)':eval=frame",'src.mp4')
+create('-f','lavfi','-i','color=yellow:s=200x200','-frames:v','1','pic.png')
+generator('music.wav','sine=frequency=200:duration=2')
+generator('hit.wav','sine=frequency=750:duration=0.2')
+generator('b.mp4','color=blue:s=360x640:d=1')
+generator('a.mp4','color=red:s=360x640:d=1')
+generator('beats.wav',r'aevalsrc=0.3*sin(2*PI*240*t)*lt(mod(t+0.2\,0.65)\,0.08):d=5')
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+ b=p.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox','--disable-gpu'])
+ t=b.new_page()
+ t.on('console',lambda m: print(m.text[:350]) if m.type=='error' else None)
+ t.on('pageerror',lambda e:print(e))
+ t.goto('http://localhost:8000/docs/')
+ t.set_input_files('#files','src.mp4')
+ t.set_input_files('#reference','ref.mp4')
+ t.click('#scan')
+ t.wait_for_selector('#match:enabled')
+ print(t.inner_text('#report'))
+ t.set_input_files('#roll',['pic.png','b.mp4'])
+ t.fill('#rollAt','0.4')
+ t.fill('#rollLen','0.8')
+ t.set_input_files('#music','music.wav')
+ t.set_input_files('#sfx','hit.wav')
+ t.fill('#hit','2.4')
+ t.fill('#client','Тест')
+ t.fill('#rules','Плавные переходы')
+ t.select_option('#rate','1.25')
+ t.click('#storeStyle')
+ t.fill('#headline','Привет!')
+ t.select_option('#mode','semantic')
+ t.fill('#brief','Пусть камера медленно движется к лицу, мне хочется более сочных красок')
+ t.click('#plan')
+ t.wait_for_selector('#busy',state='hidden',timeout=120000)
+ print(t.inner_text('#notice'),t.inner_text('#changes'))
+ t.click('#apply')
+ print(t.inner_text('#notice'),t.inner_text('#list'))
+ t.click('#save')
+ t.wait_for_function("document.querySelector('#cancel').hidden",timeout=150000)
+ print(t.inner_text('#status'))
+ if t.is_visible('a[download]'):
+  with t.expect_download() as d:t.click('a[download]')
+  d.value.save_as('creative.mp4')
+ assert t.evaluate('reference.lens.join(",")==="1,1,1" && reference.style.position>60')
+ assert t.evaluate("clips.length===3 && clips.every(c=>c.move==='in' && c.tone==='rich')")
+ assert t.evaluate("clips[0].transition==='fade'")
+def sound(path):
+ a=array.array('f',sp.check_output(['ffmpeg','-loglevel','error','-i',path,'-ar','16000','-ac','1','-f','f32le','-']))
+ def level(t,f):
+  seg=a[int(t*16000):int((t+.1)*16000)]
+  return round(abs(sum(v*complex(math.cos(i*f*math.pi/8000),math.sin(i*f*math.pi/8000)) for i,v in enumerate(seg)))/800,5)
+ for t in [.3,.7,.9,1.1,1.35,1.55,1.8,2,2.4,2.7,3]:
+  print(t,*(level(t,f) for f in [200,450,750]))
+ return level
+level=sound('creative.mp4')
+assert level(1.35,200)>level(1.8,200)*1.6
+assert level(2.4,750)>.04
+for time,channel in [(0.65,0),(1.45,2)]:
+ rgb=sp.check_output(['ffmpeg','-loglevel','error','-ss',str(time),'-i','creative.mp4','-frames:v','1','-vf','crop=100:100:450:900,scale=1:1','-f','rawvideo','-pix_fmt','rgb24','-'])
+ assert rgb[channel]>190 and rgb[2-channel]<40
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+ b=p.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox','--disable-gpu'])
+ t=b.new_page()
+ t.on('console',lambda m: print(m.text[:350]) if m.type=='error' else None)
+ t.on('pageerror',lambda e:print(e))
+ t.goto('http://localhost:8000/docs/')
+ t.set_input_files('#files',['src.mp4','a.mp4'])
+ t.set_input_files('#music','beats.wav')
+ t.check('#beat')
+ t.check('#automatic')
+ t.check('#allClips')
+ t.select_option('#move','out')
+ t.select_option('#rate','1.25')
+ t.fill('#rules','Сделай светлее')
+ t.fill('#client','Тест')
+ t.click('#storeStyle')
+ t.reload()
+ t.select_option('#clients','Тест')
+ print(t.input_value('#rules'),t.input_value('#move'))
+ t.set_input_files('#files',['src.mp4','a.mp4'])
+ t.set_input_files('#music','beats.wav')
+ t.check('#beat')
+ t.check('#automatic')
+ t.check('#allClips')
+ t.click('#plan')
+ t.wait_for_selector('#busy',state='hidden')
+ print(t.inner_text('#notice'),t.inner_text('#list'))
+ print(t.evaluate("clips.map(c=>[c.move,c.rate,c.tone,c.zoom])"))
+ t.click('#save')
+ t.wait_for_function("document.querySelector('#cancel').hidden",timeout=150000)
+ print(t.inner_text('#status'))
+ assert 'Готово' in t.inner_text('#status')
+ assert t.evaluate("clips.length>2 && clips.every(c=>c.move==='out' && c.rate===1.25 && c.tone==='bright')")
+ t.click('#undo')
+ print(t.inner_text('#list'))
+ assert t.evaluate("clips.length===2 && !clips[0].rate")
+ assert 'Готово' in t.inner_text('#status') or t.inner_text('#notice')=='Действие отменено.'

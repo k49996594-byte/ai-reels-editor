@@ -67,3 +67,19 @@ summary{cursor:pointer;color:#c1b3ff}
 #busy{padding:16px;background:#242737;position:sticky;bottom:10px;border-radius:12px}
 @media(max-width:850px){.columns{grid-template-columns:1fr}#words input[type=number]{width:60px;padding:4px}#words button{padding:5px}}
 .jump{background:#292c39;color:#bcb1ff} #target{overflow-wrap:anywhere} @media(max-width:520px){header{gap:6px;flex-wrap:wrap}header a,header button{font-size:12px;padding:10px 7px}header strong{font-size:18px}#assistant .row label{min-width:60px}}
+#studio{margin-top:20px;border-bottom:1px solid #393c4b;padding-bottom:12px}
+#studio h3{color:#bfb5ff}
+#report,#saved{white-space:pre-line;overflow-wrap:anywhere}
+#studio input[type=text],#studio input[type=file]{padding:10px;border-radius:9px;background:#111218;border:1px solid #383946;color:white;font-size:14px}
+input::file-selector-button{background:#343743;color:white;border:0;border-radius:6px;padding:7px;cursor:pointer}
+#studio summary{font-size:17px;font-weight:600}
+#assistant input[type=checkbox]{margin:6px 6px 10px 0}
+#studio .columns{grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr))}
+#assistant .columns>div{min-width:0}
+#plan{margin-top:12px}
+.upload{display:flex;gap:6px;margin:6px 0 14px}
+.upload button:first-child{flex:1;min-width:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;text-align:left;border:1px dashed #63637b;background:#252630;color:#dedafc}
+.upload button:last-child{font-size:21px;padding:2px 12px}
+#report{font-variant-numeric:tabular-nums}
+#studio>div.columns>div{padding:18px;background:#15171f;border:1px solid #343540;border-radius:16px}
+#studio>div.columns{gap:14px}

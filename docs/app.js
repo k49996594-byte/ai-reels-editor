@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id), ctx=$('frame').getContext('2d')
 const clips=[], fields=['start','end','zoom','x','y','caption']
 let current, playing=false, worker, result
 const duration=c=>c.end-c.start
-const total=(items=clips)=>items.reduce((s,c)=>s+duration(c),0)
+const total=(items=clips)=>items.reduce((s,c)=>s+runtime(c),0)
 const time=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 function message(s=''){$('status').textContent=s}
 function invalidate(){
@@ -43,11 +43,11 @@ function draw(){
   if(!current)return
   const v=current.v
   if(v.readyState>=2){
-    ctx.drawImage(v,...crop(current),0,0,1080,1920)
+    camera(current,v.currentTime)
     title(ctx,current.caption)
     previewWord(current,v.currentTime)
   }
-  const t=total(clips.slice(0,clips.indexOf(current)))+Math.max(0,Math.min(duration(current),v.currentTime-current.start))
+  const t=total(clips.slice(0,clips.indexOf(current)))+Math.max(0,Math.min(duration(current),v.currentTime-current.start))/(current.rate||1)
   $('seek').max=total()
   $('seek').value=t
   $('clock').value=time(t)+' / '+time(total())
@@ -74,7 +74,7 @@ function list(){
       b.onclick=()=>{stop();action()}
       box.append(b)
     }
-    button((i+1)+' · '+duration(c).toFixed(2)+' с · '+c.file.name,()=>select(c))
+    button((i+1)+' · '+runtime(c).toFixed(2)+' с · '+c.file.name,()=>select(c))
     for(const d of [-1,1])button(d<0?'↑':'↓',()=>{
       checkpoint()
       clips.splice(i,1)
@@ -105,6 +105,7 @@ function select(c,t=c?.start){
     return
   }
   for(const id of fields)$(id).value=c[id]
+  c.v.playbackRate=c.rate||1
   c.v.currentTime=t
   draw()
 }
@@ -165,8 +166,8 @@ for(const id of ['caption','zoom','x','y'])$(id).onchange=()=>$(id).dirty=false
 $('seek').oninput=e=>{
   let t=+e.target.value
   for(const c of clips){
-    if(t<duration(c)||c===clips.at(-1))return select(c,Math.min(c.end-.001,c.start+t))
-    t-=duration(c)
+    if(t<runtime(c)||c===clips.at(-1))return select(c,Math.min(c.end-.001,c.start+t*(c.rate||1)))
+    t-=runtime(c)
   }
 }
 $('split').onclick=()=>{
@@ -221,7 +222,7 @@ $('save').onclick=async()=>{
   message('Подготовка экспорта… Оставьте вкладку открытой.')
   const fail=()=>finish('Ошибка экспорта. Попробуйте короткое видео MP4 и проверьте доступную память.')
   try{
-    const job=worker=new Worker('export.js?v=2')
+    const job=worker=new Worker('export.js?v=3')
     job.onerror=fail
     job.onmessage=({data})=>{
       if(data.error)return fail()
@@ -242,8 +243,10 @@ $('save').onclick=async()=>{
       if(job!==worker)return
       const subtitles=await sequence(c,job)
       if(job!==worker)return
-      parts.push({...subtitles,smooth:c.smooth,file:c.file,start:c.start,len:duration(c),crop:crop(c),png})
+      const overlay=await overlayData(c,parts.reduce((s,p)=>s+p.len,0))
+      if(job!==worker)return
+      parts.push({...overlay,...subtitles,smooth:c.smooth,file:c.file,start:c.start,len:runtime(c),crop:crop(c),png})
     }
-    job.postMessage(parts)
+    job.postMessage({parts,backing})
   }catch{fail()}
 }

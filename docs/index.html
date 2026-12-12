@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:,"><title>Кадр • Монтаж Reels</title>
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 <header><strong><i>▶</i> Кадр</strong><a class="jump" href="#assistant">✦ ИИ-монтажёр</a><small>● &nbsp; Обработка на устройстве</small><button id="save" disabled>↓ &nbsp; Экспорт MP4</button></header>
 <main>
 <fieldset id="desk">
@@ -29,6 +29,42 @@
 <section id="assistant" tabindex="-1">
 <div class="row"><h2>✦ ИИ-монтажёр</h2><button id="undo" disabled>↶ Отменить действие</button></div>
 <p id="target">Добавьте видео и выберите фрагмент.</p>
+<fieldset id="studio">
+<div class="columns">
+<div><h3>Референс</h3>
+<label>Пример монтажа<input type="file" accept="video/*" id="reference"></label>
+<button id="scan">Анализировать</button> <button id="halt" hidden>Остановить</button>
+<p id="report" role="status">До 60 секунд, 5 кадров в секунду. Ищем резкие склейки, палитру, детали кадра и контрастные надписи.</p>
+<label><input id="match" type="checkbox" disabled> Перенести ритм, композицию и цвет</label>
+</div>
+<div><h3>Вставки и звук</h3>
+<label>Фото и видео B-roll<input id="roll" type="file" multiple accept="image/*,video/*"></label>
+<div class="row"><label>Старт, с<input id="rollAt" type="number" value="1" min="0" step=".1"></label><label>Каждая, с<input id="rollLen" type="number" value="2" min=".2" step=".1"></label></div>
+<label>Музыка на весь ролик<input id="music" type="file" accept="audio/*"></label>
+<label>Громкость музыки<input id="volume" type="range" value="25"></label>
+<label><input type="checkbox" id="duck" checked> Приглушать под голосом</label>
+<label><input id="beat" type="checkbox"> Смена планов по ударам</label>
+<label>Звуковой эффект<input id="sfx" type="file" accept="audio/*"></label>
+<label>Момент эффекта, с<input id="hit" type="number" value="0" min="0" step=".1"></label>
+</div>
+<div><h3>Мои правила монтажа</h3>
+<label>Клиент<select id="clients"><option value="">Без профиля</option></select></label>
+<label>Название стиля<input id="client" type="text" placeholder="Например, путешествия"></label>
+<label>Постоянные инструкции<textarea id="rules" rows="3" placeholder="Добавь субтитры&#10;Плавные переходы"></textarea></label>
+<button id="storeStyle">Сохранить стиль</button> <button id="forget">Удалить</button>
+<p id="saved">Сохраняются правила, эффекты и настройки автосубтитров на этом устройстве.</p>
+</div></div>
+<details open><summary>Камера, цвет и заголовок</summary>
+<div class="columns">
+<div><label>Движение камеры<select id="move"><option value="">Без изменений</option><option value="in">Приближение</option><option value="out">Отдаление</option><option value="still">Статично</option></select></label>
+<label>Склейка<select id="transition"><option value="">Без изменений</option><option value="fade">Плавно через чёрный</option><option value="cut">Резкая</option></select></label></div>
+<div><label>Скорость<select id="rate"><option value="">Без изменений</option><option>0.5</option><option>0.75</option><option>1</option><option>1.25</option><option>1.5</option><option>2</option></select></label>
+<label>Цвет<select id="tone"><option value="">Без изменений</option><option value="bright">Светлее</option><option value="rich">Насыщенный</option><option value="mono">Чёрно-белый</option><option value="plain">Исходный</option></select></label></div>
+<div><label>Анимированный заголовок<input id="headline" type="text" maxlength="60" placeholder="Текст в начале"></label>
+<label>При упоминании темы<input id="topic" type="text" placeholder="Тема для поиска в речи"></label></div>
+</div></details>
+<p>Нажмите «ИИ-монтаж» ниже, чтобы добавить настройки в план. Если выбран референс, анализ запустится автоматически. Вставки заменяют изображение, сохраняя голос. Их время считается от начала готового ролика. Полный просмотр со звуком и эффектами доступен после экспорта MP4.</p>
+</fieldset>
 <fieldset id="ai" disabled>
 <div class="columns">
 <div><h3>01 &nbsp; Речь</h3>
@@ -48,9 +84,12 @@
 </div>
 <div><h3>03 &nbsp; Техническое задание</h3>
 <textarea id="brief" rows="4" aria-label="Техническое задание" placeholder="Убери паузы длиннее 1 с&#10;Добавь субтитры&#10;Выдели слово радуга"></textarea>
+<label>Разбор задания<select id="mode"><option value="simple">Быстрый · без модели</option><option value="semantic">По смыслу · E5, около 155 МБ</option></select></label>
+<label><input id="allClips" type="checkbox"> Все фрагменты</label>
+<label><input id="automatic" type="checkbox"> Применять автоматически</label>
 <button id="plan">✦ ИИ-монтаж</button>
 <details><summary>Поддерживаемые команды</summary>
-<p>По одной на строку. Нажмите на пример, чтобы добавить его.</p><div id="examples"></div></details>
+<p>По одной на строку. В режиме E5 можно описать пожелания своими словами. Доступны действия из списка и настроек выше. Нажмите на пример, чтобы добавить его.</p><div id="examples"></div></details>
 </div></div>
 <div id="transcript" hidden><h3>Расшифровка</h3><p>Время в исходнике, секунды. Нажмите ▶ для проверки. Звёздочка выделяет ключевое слово цветом. Сверьте текст и границы с голосом.</p><div id="words"></div></div>
 <div id="review" hidden><h3>План монтажа</h3><p>Отметьте нужные изменения. Повторы и слова-паразиты требуют проверки. При нарезке оставляем короткие отступы у границ речи.</p><div id="changes"></div><button id="apply">Применить выбранное</button> <button id="dismiss">Закрыть план</button></div>
@@ -61,4 +100,4 @@
 <footer>MP4 &nbsp; / &nbsp; 1080 × 1920 &nbsp; / &nbsp; 30 кадров/с<p>Проект хранится до закрытия или обновления вкладки.</p><a class="license" href="GPL-2.txt">FFmpeg.wasm · GPL 2+</a></footer>
 <div role="status" id="status"></div><button id="cancel" hidden>Отменить экспорт</button>
 <div id="result" hidden><video controls playsinline></video><a download="reel.mp4">Скачать MP4</a></div>
-</main><script src="app.js?v=2"></script><script src="ai.js?v=2"></script></html>
+</main><script src="app.js?v=3"></script><script src="ai.js?v=3"></script><script src="studio.js?v=3"></script><script src="director.js?v=3"></script></html>
