@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>Кадр • Монтаж Reels</title>
+<link rel="stylesheet" href="style.css">
+<header><strong><i>▶</i> Кадр</strong><span>Студия Reels</span><small>● &nbsp; Обработка на устройстве</small><button id="save" disabled>↓ &nbsp; Экспорт MP4</button></header>
+<main>
+<fieldset id="desk">
+<section><h2>Фрагменты <output id="count">0</output></h2>
+<button id="add">＋ &nbsp; Добавить видео</button><input hidden type="file" accept="video/*" multiple id="files">
+<div id="list"></div><p id="hint">Выберите один или несколько роликов. Они склеятся в порядке списка.</p>
+</section>
+<article><div id="screen"><canvas width="1080" height="1920" id="frame"></canvas>
+<div id="empty"><b>＋</b>Перетащите видео сюда<br><button id="choose">Выбрать файлы</button></div></div>
+<div class="row"><button disabled id="play" aria-label="Воспроизведение">▶</button><output id="clock">0:00 / 0:00</output></div>
+<input type="range" id="seek" min="0" max="1" step=".01" value="0" disabled aria-label="Позиция в ролике">
+</article>
+<section><h2>Монтаж</h2>
+<fieldset id="settings" disabled>
+<div class="row"><label>Начало, с<input type="number" id="start" min="0" step=".01"></label><label>Конец, с<input type="number" id="end" min="0" step=".01"></label></div>
+<button id="split">✂ &nbsp; Разделить на позиции</button>
+<hr><h3>Кадрирование <output>9:16</output></h3>
+<label>Масштаб<input type="range" id="zoom" min="1" max="3" step=".01" value="1"></label>
+<label>По горизонтали<input type="range" id="x" value="50"></label>
+<label>По вертикали<input type="range" id="y" value="50"></label>
+<hr><h3>Субтитры</h3>
+<textarea id="caption" rows="3" maxlength="80" placeholder="Текст на весь фрагмент"></textarea>
+</fieldset></section>
+</fieldset>
+<footer>MP4 &nbsp; / &nbsp; 1080 × 1920 &nbsp; / &nbsp; 30 кадров/с<p>Проект хранится до закрытия или обновления вкладки.</p><a class="license" href="GPL-2.txt">FFmpeg.wasm · GPL 2+</a></footer>
+<div role="status" id="status"></div><button id="cancel" hidden>Отменить экспорт</button>
+<div id="result" hidden><video controls playsinline></video><a download="reel.mp4">Скачать MP4</a></div>
+</main><script src="app.js"></script></html>

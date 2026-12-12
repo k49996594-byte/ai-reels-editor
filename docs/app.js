@@ -1,0 +1,228 @@
+const $=id=>document.getElementById(id), ctx=$('frame').getContext('2d')
+const clips=[], fields=['start','end','zoom','x','y','caption']
+let current, playing=false, worker, result
+const duration=c=>c.end-c.start
+const total=(items=clips)=>items.reduce((s,c)=>s+duration(c),0)
+const time=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
+function message(s=''){$('status').textContent=s}
+function invalidate(){
+  document.querySelector("video").pause()
+  if(result) URL.revokeObjectURL(result)
+  result=null
+  $('result').hidden=true
+  message()
+}
+function crop(c){
+  const {videoWidth:w,videoHeight:h}=c.v
+  const k=Math.min(w/1080,h/1920)/c.zoom
+  const even=n=>2*Math.floor(n/2)
+  const a=even(1080*k),b=even(1920*k)
+  return [even((w-a)*c.x/100),even((h-b)*c.y/100),a,b]
+}
+function title(g,text){
+  g.font='bold 64px sans-serif'
+  g.textAlign='center'
+  let lines=[], line=''
+  for(const ch of text.trim()){
+    if(ch==='\n'||g.measureText(line+ch).width>940){
+      lines.push(line)
+      line=''
+    }
+    if(ch!=='\n') line+=ch
+  }
+  if(line)lines.push(line)
+  lines.reverse().forEach((s,i)=>{
+    const w=g.measureText(s).width+44,y=1510-i*85
+    g.fillStyle='#000c'
+    g.fillRect(540-w/2,y-63,w,82)
+    g.fillStyle='white'
+    g.fillText(s,540,y)
+  })
+}
+function draw(){
+  if(!current)return
+  const v=current.v
+  if(v.readyState>=2){
+    ctx.drawImage(v,...crop(current),0,0,1080,1920)
+    title(ctx,current.caption)
+  }
+  const t=total(clips.slice(0,clips.indexOf(current)))+Math.max(0,Math.min(duration(current),v.currentTime-current.start))
+  $('seek').max=total()
+  $('seek').value=t
+  $('clock').value=time(t)+' / '+time(total())
+}
+function stop(){
+  playing=false
+  current?.v.pause()
+  $('play').textContent='▶'
+  cancelAnimationFrame(stop.timer)
+}
+function list(){
+  $('count').value=clips.length
+  $('empty').hidden=$('hint').hidden=!!current
+  $('settings').disabled=$('seek').disabled=$('play').disabled=$('save').disabled=!current
+  $('list').replaceChildren()
+  clips.forEach((c,i)=>{
+    const box=document.createElement('div')
+    if(c===current)box.className='active'
+    function button(text,action,disabled=false){
+      const b=document.createElement('button')
+      b.textContent=text
+      b.disabled=disabled
+      b.onclick=()=>{stop();action()}
+      box.append(b)
+    }
+    button((i+1)+' · '+duration(c).toFixed(2)+' с · '+c.file.name,()=>select(c))
+    for(const d of [-1,1])button(d<0?'↑':'↓',()=>{
+      clips.splice(i,1)
+      clips.splice(i+d,0,c)
+      invalidate()
+      select(c)
+    },!clips[i+d])
+    button('Удалить',()=>{
+      clips.splice(i,1)
+      if(!clips.some(a=>a.v===c.v))URL.revokeObjectURL(c.v.src)
+      invalidate()
+      select(clips[i]||clips.at(-1))
+    })
+    $('list').append(box)
+  })
+}
+function select(c,t=c?.start){
+  stop()
+  current=c
+  list()
+  if(!c){
+    ctx.clearRect(0,0,1080,1920)
+    $('clock').value='0:00 / 0:00'
+    $('seek').value=0
+    for(const id of fields)$(id).value=$(id).defaultValue
+    return
+  }
+  for(const id of fields)$(id).value=c[id]
+  c.v.currentTime=t
+  draw()
+}
+async function load(files){
+  if($('desk').disabled)return
+  stop()
+  invalidate()
+  $('desk').disabled=$('save').disabled=true
+  const failed=[],first=clips.length
+  for(const file of files){
+    const v=document.createElement('video')
+    v.playsInline=true
+    v.preload='auto'
+    const ok=await new Promise(resolve=>{
+      const timer=setTimeout(()=>resolve(false),15000)
+      v.onerror=v.onloadeddata=()=>{clearTimeout(timer);resolve(!v.error)}
+      v.src=URL.createObjectURL(file)
+    })
+    if(!ok||!Number.isFinite(v.duration)||v.duration<.1||!v.videoWidth){
+      URL.revokeObjectURL(v.src)
+      failed.push(file.name)
+      continue
+    }
+    v.onseeked=draw
+    clips.push({file,v,start:0,end:Math.floor(v.duration*100)/100,x:50,y:50,zoom:1,caption:''})
+  }
+  $('desk').disabled=false
+  select(clips[first]||current)
+  if(failed.length)message('Не удалось открыть видео — '+failed.join(', '))
+}
+$('add').onclick=$('choose').onclick=()=>$('files').click()
+$('files').onchange=e=>{load([...e.target.files]);e.target.value=''}
+window.ondragover=e=>e.preventDefault()
+window.ondrop=e=>{e.preventDefault();load([...e.dataTransfer.files])}
+for(const id of fields)$(id)[['start','end'].includes(id)?'onchange':'oninput']=()=>{
+  stop()
+  const c=current,value=id==='caption'?$(id).value:$(id).valueAsNumber
+  const next={...c,[id]:value}
+  if(!(next.start>=0&&next.end<=c.v.duration&&duration(next)>=.09999)){
+    $(id).value=c[id]
+    return message('Оставьте минимум 0,1 с в пределах исходника до '+c.v.duration.toFixed(2)+' с.')
+  }
+  invalidate()
+  c[id]=value
+  if(id==='start'||id==='end'){
+    c.v.currentTime=id==='start'?value:value-.04
+    list()
+  }
+  draw()
+}
+$('seek').oninput=e=>{
+  let t=+e.target.value
+  for(const c of clips){
+    if(t<duration(c)||c===clips.at(-1))return select(c,Math.min(c.end-.001,c.start+t))
+    t-=duration(c)
+  }
+}
+$('split').onclick=()=>{
+  stop()
+  const c=current,t=+c.v.currentTime.toFixed(2)
+  if(t-c.start<.09999||c.end-t<.09999)return message('Передвиньте ползунок минимум на 0,1 с от края фрагмента.')
+  const right={...c,start:t}
+  c.end=t
+  clips.splice(clips.indexOf(c)+1,0,right)
+  invalidate()
+  select(right)
+}
+function tick(){
+  const c=current
+  draw()
+  if(c.v.ended||c.v.currentTime>=c.end){
+    const next=clips[clips.indexOf(c)+1]
+    if(!next)return stop()
+    select(next)
+    return play()
+  }
+  stop.timer=requestAnimationFrame(tick)
+}
+function play(){
+  if(current.v.currentTime>=current.end-.005)select(clips[0])
+  playing=true
+  $('play').textContent='Ⅱ'
+  current.v.play().catch(e=>{if(e.name!=='AbortError'){stop();message('Ошибка воспроизведения')}})
+  tick()
+}
+$('play').onclick=()=>playing?stop():play()
+function finish(s){
+  worker?.terminate()
+  worker=null
+  $('desk').disabled=$('save').disabled=false
+  $('cancel').hidden=true
+  message(s)
+}
+$('cancel').onclick=()=>finish('Экспорт отменён')
+$('save').onclick=async()=>{
+  stop()
+  invalidate()
+  $('desk').disabled=$('save').disabled=true
+  $('cancel').hidden=false
+  message('Подготовка экспорта… Оставьте вкладку открытой.')
+  const fail=()=>finish('Ошибка экспорта. Попробуйте короткое видео MP4 и проверьте доступную память.')
+  try{
+    const job=worker=new Worker('export.js')
+    job.onerror=fail
+    job.onmessage=({data})=>{
+      if(data.error)return fail()
+      if(data.status)return message(data.status)
+      result=URL.createObjectURL(new Blob([data],{type:'video/mp4'}))
+      document.querySelector('video').src=document.querySelector('a').href=result
+      $('result').hidden=false
+      finish('Готово! Проверьте ролик и скачайте его.')
+      $('result').scrollIntoView()
+    }
+    const parts=[]
+    for(const c of clips){
+      const layer=document.createElement('canvas')
+      layer.width=1080
+      layer.height=1920
+      title(layer.getContext('2d'),c.caption)
+      const png=await new Promise(resolve=>layer.toBlob(resolve))
+      if(job!==worker)return
+      parts.push({file:c.file,start:c.start,len:duration(c),crop:crop(c),png})
+    }
+    job.postMessage(parts)
+  }catch{fail()}
+}
