@@ -195,7 +195,7 @@ async function directPlan(){
     }
     review(current,items)
     const info=[...cmd.explanation,...cmd.unknown.map(s=>'Не выполнено или пока не поддерживается — '+s)]
-    if($('automatic').checked&&items.some(a=>a.checked)&&!cmd.unknown.length){
+    if($('automatic').checked&&items.length&&items.every(a=>a.checked)&&!cmd.unknown.length){
       applyDirector()
       note([...info,$('notice').textContent,'Удаление повторов и слов-паразитов требует отдельной проверки.'].join('\n'))
     }else note([...info,items.length?'Проверьте план перед применением.':'Нет предложений.'].join('\n'))

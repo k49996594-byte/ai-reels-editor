@@ -64,6 +64,16 @@ with sync_playwright() as p:
   field=t.locator('#words>div').nth(i).locator('input').last
   field.fill(w)
   field.press('Tab')
+ t.check('#automatic')
+ t.fill('#brief','Приблизь камеру\nУбери повторы\nУдали слова-паразиты')
+ t.click('#plan')
+ t.wait_for_selector('#busy',state='hidden')
+ assert t.is_visible('#review')
+ assert t.locator('#changes input:not(:checked)').count()==2
+ assert t.locator('#changes input:checked').count()==1
+ assert t.evaluate('!current.move')
+ t.click('#dismiss')
+ t.uncheck('#automatic')
  t.fill('#brief','Убери повторы\nУдали слова-паразиты')
  t.click('#plan')
  print(t.inner_text('#changes'))
