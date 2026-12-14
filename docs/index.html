@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:,"><title>Кадр • Монтаж Reels</title>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <header><strong><i>▶</i> Кадр</strong><a class="jump" href="#assistant">✦ ИИ-монтажёр</a><small>● &nbsp; Обработка на устройстве</small><button id="save" disabled>↓ &nbsp; Экспорт MP4</button></header>
 <main>
 <fieldset id="desk">
@@ -66,6 +66,14 @@
 <p>Нажмите «ИИ-монтаж» ниже, чтобы добавить настройки в план. Если выбран референс, анализ запустится автоматически. Вставки заменяют изображение, сохраняя голос. Их время считается от начала готового ролика. Полный просмотр со звуком и эффектами доступен после экспорта MP4.</p>
 </fieldset>
 <fieldset id="ai" disabled>
+<section id="moments">
+<h3>Лучшие моменты</h3>
+<p>Выберите один длинный фрагмент и язык записи в разделе «Речь». Используем готовую расшифровку или запустим Whisper. Модель E5 сравнит предложения на устройстве (до 155 МБ при первой загрузке).</p>
+<label>Длительность Reels, с<input id="goal" type="number" min="5" max="180" value="30" required></label>
+<button id="findMoments">Найти лучшие моменты</button>
+<p>До трёх непрерывных отрывков. Чтобы сохранить предложения, длительность может отличаться. Проверьте слова, границы и смысл на слух.</p>
+<div id="picks" aria-live="polite"></div>
+</section>
 <div class="columns">
 <div><h3>01 &nbsp; Речь</h3>
 <label>Язык записи<select id="language"><option value="ru">Русский</option><option value="en">Английский</option></select></label>
@@ -100,4 +108,4 @@
 <footer>MP4 &nbsp; / &nbsp; 1080 × 1920 &nbsp; / &nbsp; 30 кадров/с<p>Проект хранится до закрытия или обновления вкладки.</p><a class="license" href="GPL-2.txt">FFmpeg.wasm · GPL 2+</a></footer>
 <div role="status" id="status"></div><button id="cancel" hidden>Отменить экспорт</button>
 <div id="result" hidden><video controls playsinline></video><a download="reel.mp4">Скачать MP4</a></div>
-</main><script src="app.js?v=3"></script><script src="ai.js?v=3"></script><script src="studio.js?v=3"></script><script src="director.js?v=3"></script></html>
+</main><script src="app.js?v=3"></script><script src="ai.js?v=4"></script><script src="studio.js?v=3"></script><script src="director.js?v=4"></script><script src="moments.js?v=1"></script></html>

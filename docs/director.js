@@ -14,8 +14,8 @@ const intents=[
  ['Убери слова паразиты','fill',true,'Поиск слов-паразитов']
 ]
 let languageWorker
-function semantic(questions,options){
-  languageWorker??=new Worker('meaning.js?v=3',{type:'module'})
+function semantic(questions,options,vectors=false){
+  languageWorker??=new Worker('meaning.js?v=4',{type:'module'})
   return new Promise((resolve,reject)=>{
     languageWorker.onerror=reject
     languageWorker.onmessage=({data})=>{
@@ -23,7 +23,7 @@ function semantic(questions,options){
       else if(data.error)reject(Error('E5'))
       else resolve(data.matches)
     }
-    languageWorker.postMessage({questions,options})
+    languageWorker.postMessage({questions,options,vectors})
   })
 }
 function releaseLanguage(){

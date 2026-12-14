@@ -83,3 +83,12 @@ input::file-selector-button{background:#343743;color:white;border:0;border-radiu
 #report{font-variant-numeric:tabular-nums}
 #studio>div.columns>div{padding:18px;background:#15171f;border:1px solid #343540;border-radius:16px}
 #studio>div.columns{gap:14px}
+#moments{margin:0 0 24px;padding:18px;border:1px solid #464258;border-radius:16px;background:#191922;overflow-wrap:anywhere}
+#moments label{width:auto;display:inline-block;margin-right:15px}
+#goal{display:inline-block;width:95px;margin-left:10px}
+#picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:14px}
+#picks>p{grid-column:1/-1}
+#picks article{text-align:left;padding:16px;border-radius:12px;background:#252630;min-width:0}
+#picks strong{color:#81f4c6}
+#picks blockquote{margin:12px 0;line-height:1.5;max-height:220px;overflow:auto}
+#picks button{margin:4px 6px 0 0}

@@ -15,6 +15,7 @@ function checkpoint(){
   $('undo').disabled=false
 }
 function closePlan(){
+  $('picks').replaceChildren()
   planItems=[]
   $('review').hidden=true
   $('changes').replaceChildren()

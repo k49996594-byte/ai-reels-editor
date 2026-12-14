@@ -20,7 +20,7 @@ self.fetch=async(url,opts)=>{
 }
 let encode
 const cache=new Map()
-onmessage=async({data:{questions,options}})=>{
+onmessage=async({data:{questions,options,vectors}})=>{
  try{
   encode??=await pipeline('feature-extraction','e5',{dtype:'q8',device:'wasm'})
   const inputs=[...new Set([...questions,...options])].filter(s=>!cache.has(s))
@@ -30,6 +30,7 @@ onmessage=async({data:{questions,options}})=>{
    const out=await encode(batch.map(s=>'query: '+s),{pooling:'mean',normalize:true})
    out.tolist().forEach((v,j)=>cache.set(batch[j],v))
   }
+  if(vectors)return postMessage({matches:questions.map(q=>cache.get(q))})
   const matches=questions.map(q=>options.map((o,i)=>({i,score:cache.get(q).reduce((sum,v,j)=>sum+v*cache.get(o)[j],0)})).sort((a,b)=>b.score-a.score).slice(0,2))
   postMessage({matches})
  }catch(e){console.error(e);postMessage({error:true})}
