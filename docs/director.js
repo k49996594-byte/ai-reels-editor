@@ -158,7 +158,7 @@ async function directPlan(){
           if(!isActive())return
           if(cmd.min)quiet=pauses(audio,c,cmd.min)
           if(fresh){
-            words=timestamps(await whisper(audio),c)
+            words=timestamps(await whisper(audio,c),c)
             if(!isActive())return
             if(!words.length)throw Error('Нет слов')
             recognized=true

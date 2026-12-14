@@ -132,7 +132,7 @@ async function load(files){
     }
     v.onseeked=draw
     if(clips.length===first)checkpoint()
-    clips.push({file,v,start:0,end:Math.floor(v.duration*100)/100,x:50,y:50,zoom:1,caption:''})
+    clips.push({file,v,start:0,end:Math.floor(v.duration*100+1e-7)/100,x:50,y:50,zoom:1,caption:''})
   }
   $('desk').disabled=false
   select(clips[first]||current)

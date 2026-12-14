@@ -13,12 +13,38 @@
   const question=/[?？][»”"’)]*$/u
   const dependent=/^(?:но|однако|зато|хотя|поэтому|ведь|так что|потому что|а вот|точнее|на самом деле|but|however|except|because|actually|therefore|unless|instead)(?:\s|[,.:!])/iu
 
-  function sentences(c,words){
+  // Only infer a boundary when speech timing supports it. Compare the local
+  // context on both sides of shorter pauses, without editing the transcript.
+  async function pauseBreaks(c,words){
+    const breaks=new Set(),candidates=[],contexts=[]
+    for(let i=3;i<words.length;i++){
+      const word=words[i],next=words[i+1]
+      if(word.end<c.start||word.end>c.end||/[.!?…,:;]$/u.test(word.text))continue
+      const pause=(next?.start??c.end)-word.end
+      if((!next&&pause>4)||pause<.38||/^(?:и|а|но|что|если|чтобы|или|в|с|на|из|для|по|the|a|to|and|if|or|of|but|because)$/i.test(word.text))continue
+      if(next&&dependent.test(next.text+' '))continue
+      if(pause>=.85){breaks.add(i);continue}
+      if(!next||i+4>=words.length)continue
+      candidates.push(i)
+      for(const span of [words.slice(Math.max(0,i-7),i+1),words.slice(i+1,i+9)])
+        contexts.push(span.map(w=>w.text).join(' '))
+    }
+    if(contexts.length){
+      const vectors=await semantic(contexts,[],true)
+      candidates.forEach((i,j)=>{
+        if(dot(vectors[2*j],vectors[2*j+1])<.83)breaks.add(i)
+      })
+    }
+    return breaks
+  }
+
+  function sentences(c,words,breaks){
     const result=[]
     let first=0
     for(let i=0;i<words.length;i++){
       const w=words[i],token=w.text.trim()
-      if(!/[.!?。！？][»”"’)]*$/u.test(token)||/(?:\.\.\.|^(?:[а-яa-z]|г|др|т\.д|т\.п|mr|mrs|dr|e\.g|i\.e)\.)$/iu.test(token))continue
+      const inferred=breaks.has(i)&&i-first>=3
+      if(!inferred&&(!/[.!?。！？][»”"’)]*$/u.test(token)||/(?:\.\.\.|^(?:[а-яa-z]|г|др|т\.д|т\.п|mr|mrs|dr|e\.g|i\.e)\.)$/iu.test(token)))continue
       const prev=words[first-1],next=words[i+1],from=words[first].start
       const span=words.slice(first,i+1)
       const text=span.map(x=>x.text).join(' ').trim()
@@ -27,7 +53,7 @@
         (k>0&&word.start-span[k-1].end>4)||
         (words[first+k+1]&&normal(word.text)===normal(words[first+k+1].text)&&!!normal(word.text)))||
         (span.length===1&&prev&&normal(prev.text)===normal(token))
-      result.push({text,suspect,first,last:i,count:i-first+1,
+      result.push({text,suspect,inferred,first,last:i,count:i-first+1,
         start:Math.max(c.start,from-.12,prev?(prev.end+from)/2:0),
         end:Math.min(c.end,w.end+.15,next?(w.end+next.start)/2:c.end),
         complete:from>=c.start&&w.end<=c.end&&!!text,
@@ -90,6 +116,7 @@
       item.text=section.map(s=>s.text).join(' ')
       if(picks.some(p=>p.text===item.text||Math.min(p.end,item.end)-Math.max(p.start,item.start)>.5*Math.min(p.end-p.start,item.end-item.start)))continue
       const reasons=[parts[item.i].asks?'Вопрос и продолжение':'Непрерывная речь до конца предложения']
+      if(section.some(s=>s.inferred)||parts[item.i-1]?.inferred)reasons.push('Границы оценены по паузам, проверьте на слух')
       if(parts[item.j+1]?.reset)reasons.push('До следующего вопроса или смены темы')
       if(section.length>1&&item.scores[4].points>=10)reasons.push('Соседние предложения близки по смыслу')
       if(item.len<seconds*.6)reasons.push('Короче цели, чтобы сохранить одну тему')
@@ -148,7 +175,7 @@
     stop();closePlan();note('')
     const job=jobAI={}
     lock(true)
-    const key=[c.start,c.end,$('language').value].join(':')
+    const key=[c.start,c.end,$('language').value,$('speechModel').value].join(':')
     const cached=transcripts.get(c.file)
     let words=c.words?.length?c.words:cached?.key===key?cached.words:null
     let stage='речь'
@@ -157,18 +184,23 @@
         $('phase').textContent='Читаю звук для Whisper…'
         const audio=await samples(c)
         if(jobAI!==job)return
-        const chunks=await whisper(audio)
+        const chunks=await whisper(audio,c)
         if(jobAI!==job)return
         words=timestamps(chunks,c)
         transcripts.set(c.file,{key,words})
         asr?.terminate()
         asr=null
       }
-      const parts=sentences(c,words)
+      if(!words.length)return note('Нет распознанных слов. Проверьте наличие речи, язык и попробуйте Whisper Base.')
+      if(words.length<5&&duration(c)>10)return note('Нет полных предложений для ролика. Распознано слишком мало слов. Выберите Whisper Base и нажмите «Распознать и добавить субтитры».')
+      stage='смысл'
+      const breaks=await pauseBreaks(c,words)
+      if(jobAI!==job)return
+      const parts=sentences(c,words,breaks)
       // Keep boundary context when the user has trimmed the source.
       const active=parts.filter(s=>s.complete)
       if(active.length&&parts[parts.indexOf(active[0])-1]?.asks)active[0].attached=true
-      if(!active.length)return note('Нет полных предложений. Проверьте язык, границы и знаки препинания в расшифровке.')
+      if(!active.length)return note('Нет полных предложений или надёжных пауз. Проверьте границы и расшифровку.')
       stage='смысл'
       $('phase').textContent='Сравниваю предложения в E5…'
       const vectors=await semantic([...prompts,...active.map(s=>s.text)],[],true)

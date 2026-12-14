@@ -77,8 +77,9 @@
 <div class="columns">
 <div><h3>01 &nbsp; Речь</h3>
 <label>Язык записи<select id="language"><option value="ru">Русский</option><option value="en">Английский</option></select></label>
+<label>Модель речи<select id="speechModel"><option value="tiny">Whisper Tiny · быстрее</option><option value="base">Whisper Base · больше ресурсов</option></select></label>
 <button id="transcribe">Распознать и добавить субтитры</button>
-<p>Whisper Tiny · При первом запуске загрузится около 65 МБ. Звук остаётся в браузере. Повторное распознавание заменит правки слов.</p>
+<p>При первой загрузке с учётом среды выполнения — около 65 МБ для Tiny или 105 МБ для Base. Для смены модели нажмите «Распознать и добавить субтитры». Звук остаётся в браузере. Повторное распознавание заменит правки слов.</p>
 <label>Пауза от, с<input id="threshold" type="number" min="0.5" max="60" step=".1" value="1"></label>
 <button id="silence">Найти паузы</button>
 </div>
@@ -102,10 +103,11 @@
 <div id="transcript" hidden><h3>Расшифровка</h3><p>Время в исходнике, секунды. Нажмите ▶ для проверки. Звёздочка выделяет ключевое слово цветом. Сверьте текст и границы с голосом.</p><div id="words"></div></div>
 <div id="review" hidden><h3>План монтажа</h3><p>Отметьте нужные изменения. Повторы и слова-паразиты требуют проверки. При нарезке оставляем короткие отступы у границ речи.</p><div id="changes"></div><button id="apply">Применить выбранное</button> <button id="dismiss">Закрыть план</button></div>
 </fieldset>
-<div id="busy" hidden><progress></progress> <span role="status" id="phase"></span> <button id="abort">Остановить</button></div>
+<div id="busy" hidden><progress id="speechProgress" max="1" aria-label="Обработано аудио"></progress> <span role="status" id="phase"></span> <button id="abort">Остановить</button></div>
+<p id="speechReport" role="status"></p>
 <p id="notice" role="status"></p>
 </section>
 <footer>MP4 &nbsp; / &nbsp; 1080 × 1920 &nbsp; / &nbsp; 30 кадров/с<p>Проект хранится до закрытия или обновления вкладки.</p><a class="license" href="GPL-2.txt">FFmpeg.wasm · GPL 2+</a></footer>
 <div role="status" id="status"></div><button id="cancel" hidden>Отменить экспорт</button>
 <div id="result" hidden><video controls playsinline></video><a download="reel.mp4">Скачать MP4</a></div>
-</main><script src="app.js?v=3"></script><script src="ai.js?v=4"></script><script src="studio.js?v=3"></script><script src="director.js?v=4"></script><script src="moments.js?v=1"></script></html>
+</main><script src="app.js?v=5"></script><script src="ai.js?v=5"></script><script src="studio.js?v=3"></script><script src="director.js?v=5"></script><script src="moments.js?v=5"></script></html>

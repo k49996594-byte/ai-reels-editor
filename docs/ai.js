@@ -154,40 +154,91 @@ async function sequence(c,job){
   }
   return {frames,top:Math.round(s.position*19.2)-112}
 }
-async function samples(c){
-  const decoder=new OfflineAudioContext(1,1,16000)
-  const data=await decoder.decodeAudioData(await c.file.arrayBuffer())
-  const start=Math.round(c.start*16000)
-  const a=new Float32Array(Math.round(duration(c)*16000))
-  for(let ch=0;ch<data.numberOfChannels;ch++){
-    const src=data.getChannelData(ch)
-    for(let i=0;i<Math.min(a.length,src.length-start);i++)a[i]+=src[start+i]/data.numberOfChannels
+function mixSpeech(channels){
+  const a=new Float32Array(channels[0].length)
+  // Compare power every 100 ms, as cancellation may only affect part of a file.
+  for(let i=0;i<a.length;i+=1600){
+    const end=Math.min(a.length,i+1600)
+    let loudest=0,strongest,mixed=0
+    for(const channel of channels){
+      let energy=0
+      for(let j=i;j<end;j++){
+        energy+=channel[j]**2
+        a[j]+=channel[j]/channels.length
+      }
+      if(energy>loudest){loudest=energy;strongest=channel}
+    }
+    for(let j=i;j<end;j++)mixed+=a[j]**2
+    if(mixed<.2*loudest)a.set(strongest.subarray(i,end),i)
   }
   return a
 }
+async function samples(c){
+  const job=jobAI,n=Math.round(duration(c)*16000)
+  const start=Math.round(c.start*16000)
+  try{
+    const decoder=new OfflineAudioContext(1,1,16000)
+    const data=await decoder.decodeAudioData(await c.file.arrayBuffer())
+    if(data.length-start<n-320)throw Error()
+    return mixSpeech(Array.from({length:data.numberOfChannels},(_,i)=>data.getChannelData(i).subarray(start,start+n)))
+  }catch{
+    if(jobAI!==job)throw Error()
+    $('phase').textContent='Повторно извлекаю звук через FFmpeg…'
+    const reader=new Worker('audio.js?v=1')
+    try{
+      const channels=await new Promise((resolve,reject)=>{
+        if(job)job.cancelAudio=()=>reject(Error())
+        reader.onerror=reject
+        reader.onmessage=({data})=>data.error?reject(Error()):resolve(data.channels)
+        reader.postMessage({file:c.file,start:c.start,len:duration(c)})
+      })
+      if(!channels[0].length)throw Error()
+      if(channels[0].length<n-1600){
+        $('speechReport').textContent+='Аудиодорожка короче выбранного видео: доступно '+(channels[0].length/16000).toFixed(2)+' с из '+duration(c).toFixed(2)+' с. '
+      }
+      return mixSpeech(channels)
+    }finally{reader.terminate();if(job)delete job.cancelAudio}
+  }
+}
 function pauses(a,c,min){
+  // A video may end later than its audio stream. Count that tail only for
+  // silence detection, never as decoded or transcribed samples.
   const result=[]
   let start=0
   for(let i=0;i<=a.length;i+=320){
     let sum=0
     for(let j=i;j<Math.min(i+320,a.length);j++)sum+=a[j]*a[j]
     if(sum/320>.000025||i+320>=a.length){
-      if(i-start>=min*16000)result.push({start:c.start+start/16000+.16,end:c.start+i/16000-.16,label:'Тихая пауза',checked:true})
+      const stop=i+320>=a.length&&sum/320<=.000025?duration(c)*16000:i
+      if(stop-start>=min*16000)result.push({start:c.start+start/16000+.16,end:c.start+stop/16000-.16,label:'Тихая пауза',checked:true})
       start=i+320
     }
   }
   return result
 }
-function whisper(audio){
-  asr??=new Worker('speech.js',{type:'module'})
+function whisper(audio,c){
+  const model=$('speechModel').value
+  if(asr&&asr.model!==model){asr.terminate();asr=null}
+  asr??=new Worker('speech.js?v=5',{type:'module'})
+  asr.model=model
+  $('speechProgress').removeAttribute('value')
+  $('phase').textContent='Подготовка Whisper…'
   return new Promise((resolve,reject)=>{
     asr.onerror=reject
     asr.onmessage=({data})=>{
+      if(data.progress!=null)$('speechProgress').value=data.progress
       if(data.status)$('phase').textContent=data.status
       else if(data.error)reject(Error(data.error))
-      else resolve(data.chunks)
+      else{
+        const gaps=data.warnings.map(pair=>pair.map(t=>(c.start+t).toFixed(1)).join('–'))
+        const last=data.chunks.at(-1)?.timestamp[1]||0
+        const warning=gaps.length?' Проверьте звук или метки на участках исходника (с): '+gaps.slice(0,6).join(', ')+(gaps.length>6?' и ещё '+(gaps.length-6):'')+'.':''
+        $('speechReport').textContent+='Whisper '+model+' · обработано '+audioSeconds.toFixed(2)+' с из '+duration(c).toFixed(2)+' с · слов: '+data.chunks.length+' · конец последнего слова: '+last.toFixed(2)+' с от начала фрагмента.'+warning+' '
+        resolve(data.chunks)
+      }
     }
-    asr.postMessage({audio,language:$('language').value},[audio.buffer])
+    const audioSeconds=audio.length/16000
+    asr.postMessage({audio,model,language:$('language').value},[audio.buffer])
   })
 }
 function timestamps(chunks,c){
@@ -202,12 +253,15 @@ function timestamps(chunks,c){
   return words
 }
 function lock(busy){
+  $('speechProgress').removeAttribute('value')
+  if(busy)$('speechReport').textContent=''
   $('busy').hidden=!busy
   if(busy)$('busy').scrollIntoView({block:'nearest'})
   $('desk').disabled=$('save').disabled=busy
   syncAI()
 }
 $('abort').onclick=()=>{
+  jobAI?.cancelAudio?.()
   jobAI=null
   asr?.terminate()
   asr=null
@@ -221,7 +275,7 @@ for(const s of examples){
   b.onclick=()=>{$('brief').value+=($('brief').value?'\n':'')+s;closePlan()}
   $('examples').append(b)
 }
-$('brief').oninput=$('threshold').oninput=$('language').onchange=closePlan
+$('brief').oninput=$('threshold').oninput=$('speechModel').onchange=$('language').onchange=closePlan
 function parse(text){
   const cmd={unknown:[]}
   for(const raw of text.split(/[;\n]/)){
@@ -297,7 +351,7 @@ async function analyze(cmd,direct=false){
       if(cmd.min)quiet=pauses(audio,c,cmd.min)
       if(fresh){
         $('phase').textContent='Подготовка Whisper…'
-        const chunks=await whisper(audio)
+        const chunks=await whisper(audio,c)
         if(jobAI!==id)return
         words=timestamps(chunks,c)
         if(!words.length)return note('Нет слов с пригодными метками. Проверьте язык и звук.')
@@ -321,7 +375,7 @@ async function analyze(cmd,direct=false){
     console.error(e)
     asr?.terminate()
     asr=null
-    note('Не удалось обработать звук. Проверьте аудиодорожку, подключение при первой загрузке и свободную память. Попробуйте короткий MP4 со звуком AAC в свежем Chrome.')
+    note('Не удалось полностью извлечь или распознать звук. Проверьте аудиодорожку, подключение при первой загрузке и свободную память. Попробуйте короткий MP4 со звуком AAC в свежем Chrome.')
   }finally{
     if(jobAI===id){jobAI=null;lock(false)}
   }
