@@ -109,6 +109,54 @@ function select(c,t=c?.start){
   c.v.currentTime=t
   draw()
 }
+async function openVideo(file){
+  const v=document.createElement('video')
+  v.playsInline=true
+  v.preload='auto'
+  const ok=await new Promise(resolve=>{
+    const finish=success=>{
+      clearTimeout(timer)
+      v.onerror=v.onloadeddata=null
+      resolve(success)
+    }
+    const timer=setTimeout(()=>finish(false),15000)
+    v.onerror=()=>finish(false)
+    v.onloadeddata=()=>finish(true)
+    v.src=URL.createObjectURL(file)
+  })
+  if(ok&&Number.isFinite(v.duration)&&v.duration>=.1&&v.videoWidth&&v.videoHeight)return v
+  URL.revokeObjectURL(v.src)
+  v.removeAttribute('src')
+  v.load()
+  return null
+}
+async function convertVideo(file,force=false){
+  const bar=$('importProgress')
+  bar.removeAttribute('value')
+  $('importText').textContent='Конвертация в MP4 на устройстве · '+file.name
+  asr?.terminate()
+  asr=null
+  const task=new Worker('import.js?v=1')
+  let converted,copy
+  try{
+    const result=await new Promise((resolve,reject)=>{
+      task.onerror=()=>reject(Error('Конвертация прервана. Проверьте свободную память устройства.'))
+      task.onmessage=({data})=>{
+        if(data.error)return reject(Error(data.error))
+        if(data.bytes)return resolve(data)
+        bar.value=data.progress
+        $('importText').textContent='Конвертация '+data.codec+' → MP4 · '+Math.floor(data.progress*100)+'% · '+file.name
+      }
+      task.postMessage({file,force})
+    })
+    copy=result.copy
+    converted=new File([result.bytes],file.name.replace(/\.[^.]*$/,'')+'.mp4',{type:'video/mp4'})
+  }finally{task.terminate()}
+  const v=await openVideo(converted)
+  if(!v&&copy)return convertVideo(file,true)
+  if(!v)throw Error('Браузер не открыл полученный MP4. Нужна поддержка H.264.')
+  return {v,file:converted}
+}
 async function load(files){
   if($('desk').disabled)return
   stop()
@@ -116,27 +164,34 @@ async function load(files){
   $('desk').disabled=$('save').disabled=true
   syncAI()
   const failed=[],first=clips.length
-  for(const file of files){
-    const v=document.createElement('video')
-    v.playsInline=true
-    v.preload='auto'
-    const ok=await new Promise(resolve=>{
-      const timer=setTimeout(()=>resolve(false),15000)
-      v.onerror=v.onloadeddata=()=>{clearTimeout(timer);resolve(!v.error)}
-      v.src=URL.createObjectURL(file)
-    })
-    if(!ok||!Number.isFinite(v.duration)||v.duration<.1||!v.videoWidth){
-      URL.revokeObjectURL(v.src)
-      failed.push(file.name)
-      continue
+  $('importProgress').hidden=false
+  $('importInfo').hidden=false
+  try{
+    for(const source of files){
+      $('importText').textContent='Открываю '+source.name
+      $('importProgress').removeAttribute('value')
+      try{
+        let file=source,v=await openVideo(file)
+        if(!v){
+          if(!/^video\//i.test(file.type)&&!/[.](mov|qt|mp4|m4v)$/i.test(file.name))
+            throw Error('Выберите видео MOV или MP4.')
+          ;({file,v}=await convertVideo(source))
+        }
+        v.onseeked=draw
+        if(clips.length===first)checkpoint()
+        clips.push({file,v,start:0,end:Math.floor(v.duration*100+1e-7)/100,x:50,y:50,zoom:1,caption:''})
+      }catch(e){
+        failed.push(source.name+' — '+(e.message||'Ошибка импорта видео.'))
+      }
     }
-    v.onseeked=draw
-    if(clips.length===first)checkpoint()
-    clips.push({file,v,start:0,end:Math.floor(v.duration*100+1e-7)/100,x:50,y:50,zoom:1,caption:''})
+  }finally{
+    $('desk').disabled=false
+    select(clips[first]||current)
+    $('importInfo').hidden=!failed.length
+    $('importProgress').hidden=!!failed.length
+    $('importText').textContent=failed.join(' · ')
+    if(failed.length)message('Не удалось открыть видео — '+failed.join(' · '))
   }
-  $('desk').disabled=false
-  select(clips[first]||current)
-  if(failed.length)message('Не удалось открыть видео — '+failed.join(', '))
 }
 $('add').onclick=$('choose').onclick=()=>$('files').click()
 $('files').onchange=e=>{load([...e.target.files]);e.target.value=''}

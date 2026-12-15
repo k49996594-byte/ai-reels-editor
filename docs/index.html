@@ -6,7 +6,8 @@
 <main>
 <fieldset id="desk">
 <section><h2>Фрагменты <output id="count">0</output></h2>
-<button id="add">＋ &nbsp; Добавить видео</button><input hidden type="file" accept="video/*" multiple id="files">
+<button id="add">＋ &nbsp; Добавить видео</button><input hidden type="file" accept="video/*,video/quicktime,video/x-quicktime,.mov,.qt,.mp4,.m4v" multiple id="files">
+<div id="importInfo" role="status" hidden><span id="importText"></span> <progress id="importProgress" max="1" aria-label="Конвертация видео"></progress></div>
 <div id="list"></div><p id="hint">Выберите один или несколько роликов. Они склеятся в порядке списка.</p>
 </section>
 <article><div id="screen"><canvas width="1080" height="1920" id="frame"></canvas>
@@ -121,4 +122,4 @@
 <footer>MP4 &nbsp; / &nbsp; 1080 × 1920 &nbsp; / &nbsp; 30 кадров/с<p>Проект хранится до закрытия или обновления вкладки.</p><a class="license" href="GPL-2.txt">FFmpeg.wasm · GPL 2+</a></footer>
 <div role="status" id="status"></div><button id="cancel" hidden>Отменить экспорт</button>
 <div id="result" hidden><video controls playsinline></video><a download="reel.mp4">Скачать MP4</a></div>
-</main><script src="app.js?v=6"></script><script src="ai.js?v=6"></script><script src="studio.js?v=3"></script><script src="director.js?v=6"></script><script src="creative.js?v=1"></script><script src="moments.js?v=6"></script><script src="proof.js?v=1"></script></html>
+</main><script src="app.js?v=7"></script><script src="ai.js?v=6"></script><script src="studio.js?v=3"></script><script src="director.js?v=6"></script><script src="creative.js?v=1"></script><script src="moments.js?v=6"></script><script src="proof.js?v=1"></script></html>
