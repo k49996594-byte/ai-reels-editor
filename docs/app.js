@@ -12,8 +12,8 @@ function invalidate(){
   $('result').hidden=true
   message()
 }
-function crop(c){
-  const {videoWidth:w,videoHeight:h}=c.v
+function crop(c,dimensions=c.v){
+  const {videoWidth:w,videoHeight:h}=dimensions
   const k=Math.min(w/1080,h/1920)/c.zoom
   const even=n=>2*Math.floor(n/2)
   const a=even(1080*k),b=even(1920*k)
@@ -74,7 +74,7 @@ function list(){
       b.onclick=()=>{stop();action()}
       box.append(b)
     }
-    button((i+1)+' · '+runtime(c).toFixed(2)+' с · '+c.file.name,()=>select(c))
+    button((i+1)+' · '+runtime(c).toFixed(2)+' с · '+(c.original||c.file).name,()=>select(c))
     for(const d of [-1,1])button(d<0?'↑':'↓',()=>{
       checkpoint()
       clips.splice(i,1)
@@ -109,18 +109,22 @@ function select(c,t=c?.start){
   c.v.currentTime=t
   draw()
 }
-async function openVideo(file){
+async function openVideo(file,signal){
+  signal.throwIfAborted()
   const v=document.createElement('video')
   v.playsInline=true
   v.preload='auto'
   const ok=await new Promise(resolve=>{
+    const cancel=()=>finish(false)
     const finish=success=>{
       clearTimeout(timer)
+      signal.removeEventListener('abort',cancel)
       v.onerror=v.onloadeddata=null
       resolve(success)
     }
-    const timer=setTimeout(()=>finish(false),15000)
-    v.onerror=()=>finish(false)
+    signal.addEventListener('abort',cancel)
+    const timer=setTimeout(cancel,15000)
+    v.onerror=cancel
     v.onloadeddata=()=>finish(true)
     v.src=URL.createObjectURL(file)
   })
@@ -128,34 +132,44 @@ async function openVideo(file){
   URL.revokeObjectURL(v.src)
   v.removeAttribute('src')
   v.load()
+  signal.throwIfAborted()
   return null
 }
-async function convertVideo(file,force=false){
+async function convertVideo(file,signal,force=false){
+  signal.throwIfAborted()
   const bar=$('importProgress')
   bar.removeAttribute('value')
-  $('importText').textContent='Конвертация в MP4 на устройстве · '+file.name
+  $('importText').textContent='Проверяю кодеки · '+file.name
   asr?.terminate()
   asr=null
-  const task=new Worker('import.js?v=1')
-  let converted,copy
+  const task=new Worker('import.js?v=2')
+  let result,cancel
   try{
-    const result=await new Promise((resolve,reject)=>{
+    result=await new Promise((resolve,reject)=>{
+      cancel=()=>reject(signal.reason)
+      signal.addEventListener('abort',cancel)
       task.onerror=()=>reject(Error('Конвертация прервана. Проверьте свободную память устройства.'))
       task.onmessage=({data})=>{
         if(data.error)return reject(Error(data.error))
-        if(data.bytes)return resolve(data)
-        bar.value=data.progress
-        $('importText').textContent='Конвертация '+data.codec+' → MP4 · '+Math.floor(data.progress*100)+'% · '+file.name
+        if(data.bytes||data.retry)return resolve(data)
+        if(data.percent)bar.value=data.percent/100
+        $('importText').textContent=data.stage+' · '+data.codec+(data.percent?' · '+data.percent+'%':'')+' · '+file.name
       }
-      task.postMessage({file,force})
+      const hevc=!!document.createElement('video').canPlayType('video/mp4; codecs="hvc1.1.6.L93.B0"')
+      task.postMessage({file,force,hevc})
     })
-    copy=result.copy
-    converted=new File([result.bytes],file.name.replace(/\.[^.]*$/,'')+'.mp4',{type:'video/mp4'})
-  }finally{task.terminate()}
-  const v=await openVideo(converted)
-  if(!v&&copy)return convertVideo(file,true)
+  }finally{
+    signal.removeEventListener('abort',cancel)
+    task.terminate()
+  }
+  if(result.retry)return convertVideo(file,signal,true)
+  const converted=new File([result.bytes],file.name.replace(/\.[^.]*$/,'')+'.mp4',{type:'video/mp4'})
+  const v=await openVideo(converted,signal)
+  if(!v&&result.copy)return convertVideo(file,signal,true)
   if(!v)throw Error('Браузер не открыл полученный MP4. Нужна поддержка H.264.')
-  return {v,file:converted}
+  bar.value=1
+  const [videoWidth,videoHeight]=result.size
+  return {v,file:converted,original:file,sourceSize:{videoWidth,videoHeight},proxy:!result.copy}
 }
 async function load(files){
   if($('desk').disabled)return
@@ -164,6 +178,9 @@ async function load(files){
   $('desk').disabled=$('save').disabled=true
   syncAI()
   const failed=[],first=clips.length
+  const controller=new AbortController(),signal=controller.signal
+  $('cancelImport').onclick=()=>controller.abort()
+  $('cancelImport').hidden=false
   $('importProgress').hidden=false
   $('importInfo').hidden=false
   try{
@@ -171,25 +188,29 @@ async function load(files){
       $('importText').textContent='Открываю '+source.name
       $('importProgress').removeAttribute('value')
       try{
-        let file=source,v=await openVideo(file)
-        if(!v){
-          if(!/^video\//i.test(file.type)&&!/[.](mov|qt|mp4|m4v)$/i.test(file.name))
-            throw Error('Выберите видео MOV или MP4.')
-          ;({file,v}=await convertVideo(source))
-        }
-        v.onseeked=draw
+        const v=await openVideo(source,signal)
+        if(!v&&!/^video\//i.test(source.type)&&!/[.](mov|qt|mp4|m4v)$/i.test(source.name))
+          throw Error('Выберите видео MOV или MP4.')
+        const media=v?{file:source,v}:await convertVideo(source,signal)
+        media.v.onseeked=draw
         if(clips.length===first)checkpoint()
-        clips.push({file,v,start:0,end:Math.floor(v.duration*100+1e-7)/100,x:50,y:50,zoom:1,caption:''})
+        clips.push({...media,start:0,end:Math.floor(media.v.duration*100+1e-7)/100,x:50,y:50,zoom:1,caption:''})
       }catch(e){
+        if(signal.aborted)break
         failed.push(source.name+' — '+(e.message||'Ошибка импорта видео.'))
       }
     }
   }finally{
+    $('cancelImport').hidden=true
+    $('cancelImport').onclick=null
     $('desk').disabled=false
     select(clips[first]||current)
-    $('importInfo').hidden=!failed.length
-    $('importProgress').hidden=!!failed.length
-    $('importText').textContent=failed.join(' · ')
+    const feedback=[...failed]
+    if(signal.aborted)feedback.push('Импорт остановлен. Уже добавленные фрагменты сохранены.')
+    else if(clips.slice(first).some(c=>c.proxy))feedback.push('Для просмотра создана лёгкая копия. Экспорт использует оригинал.')
+    $('importInfo').hidden=!feedback.length
+    $('importProgress').hidden=true
+    $('importText').textContent=feedback.join(' · ')
     if(failed.length)message('Не удалось открыть видео — '+failed.join(' · '))
   }
 }
@@ -300,7 +321,7 @@ $('save').onclick=async()=>{
       if(job!==worker)return
       const overlay=await overlayData(c,parts.reduce((s,p)=>s+p.len,0))
       if(job!==worker)return
-      parts.push({...overlay,...subtitles,smooth:c.smooth,file:c.file,start:c.start,len:runtime(c),crop:crop(c),png})
+      parts.push({...overlay,...subtitles,smooth:c.smooth,file:c.original||c.file,start:c.start,len:runtime(c),crop:crop(c,c.sourceSize),png})
     }
     job.postMessage({parts,backing})
   }catch{fail()}
