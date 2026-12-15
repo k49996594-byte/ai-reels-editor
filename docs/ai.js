@@ -15,6 +15,7 @@ function checkpoint(){
   $('undo').disabled=false
 }
 function closePlan(){
+  $('proofList').replaceChildren()
   $('picks').replaceChildren()
   planItems=[]
   $('review').hidden=true
@@ -119,7 +120,7 @@ function paintWord(g,w,s,t,y){
   g.lineWidth=s.stroke
   g.strokeStyle=s.outline
   g.fillStyle=w.key?s.accent:s.ink
-  const step=Math.max(0,2-Math.floor((t+.0001)/.04))
+  const step=Math.max(0,2-Math.floor((t+.0001)*30))
   g.globalAlpha=1-step*.29
   y+=step*8
   if(s.stroke)g.strokeText(w.text,540,y,980)
@@ -131,11 +132,11 @@ function previewWord(c,t){
   const s=styleOf(c),w=c.words.find(w=>t>=w.start&&t<w.end)
   if(s.visible&&w)paintWord(ctx,w,s,t-w.start,Math.round(s.position*19.2))
 }
-// The PNG sequence uses the concat demuxer's 25 Hz time base.
+// The PNG sequence uses the concat demuxer's 30 Hz time base.
 async function sequence(c,job){
   const s=styleOf(c),events=new Map()
   if(!s.visible||!c.words?.length)return {}
-  const at=t=>Math.round(Math.max(0,t-c.start)*25/(c.rate||1))
+  const at=t=>Math.round(Math.max(0,t-c.start)*30/(c.rate||1))
   events.set(0,null)
   for(const w of c.words.filter(w=>inside(c,w)&&w.text)){
     const start=at(w.start),end=Math.max(start+1,at(w.end))
@@ -149,7 +150,7 @@ async function sequence(c,job){
   for(const [index,w] of [...events].sort((a,b)=>a[0]-b[0])){
     if(worker!==job)return {}
     g.clearRect(0,0,1080,224)
-    if(w)paintWord(g,w,s,(index-at(w.start))/25,112)
+    if(w)paintWord(g,w,s,(index-at(w.start))/30,112)
     frames.push({index,png:await new Promise(resolve=>canvas.toBlob(resolve))})
   }
   return {frames,top:Math.round(s.position*19.2)-112}
@@ -219,7 +220,7 @@ function pauses(a,c,min){
 function whisper(audio,c){
   const model=$('speechModel').value
   if(asr&&asr.model!==model){asr.terminate();asr=null}
-  asr??=new Worker('speech.js?v=5',{type:'module'})
+  asr??=new Worker('speech.js?v=6',{type:'module'})
   asr.model=model
   $('speechProgress').removeAttribute('value')
   $('phase').textContent='Подготовка Whisper…'
@@ -238,7 +239,7 @@ function whisper(audio,c){
       }
     }
     const audioSeconds=audio.length/16000
-    asr.postMessage({audio,model,language:$('language').value},[audio.buffer])
+    asr.postMessage({audio,model,cleanup:$('cleanup').checked,language:$('language').value},[audio.buffer])
   })
 }
 function timestamps(chunks,c){
@@ -275,7 +276,7 @@ for(const s of examples){
   b.onclick=()=>{$('brief').value+=($('brief').value?'\n':'')+s;closePlan()}
   $('examples').append(b)
 }
-$('brief').oninput=$('threshold').oninput=$('speechModel').onchange=$('language').onchange=closePlan
+$('brief').oninput=$('threshold').oninput=$('cleanup').onchange=$('speechModel').onchange=$('language').onchange=closePlan
 function parse(text){
   const cmd={unknown:[]}
   for(const raw of text.split(/[;\n]/)){

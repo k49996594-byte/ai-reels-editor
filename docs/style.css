@@ -92,3 +92,11 @@ input::file-selector-button{background:#343743;color:white;border:0;border-radiu
 #picks strong{color:#81f4c6}
 #picks blockquote{margin:12px 0;line-height:1.5;max-height:220px;overflow:auto}
 #picks button{margin:4px 6px 0 0}
+#lexicon{margin:14px 0;padding:12px;border:1px solid #454654;border-radius:12px}
+#lexicon summary{cursor:pointer;font-weight:600}
+#lexicon button{margin:3px 0}
+#proofList{max-height:360px;overflow:auto;overflow-wrap:anywhere}
+#proofList>div{display:flex;gap:12px;align-items:center;border-top:1px solid #41414f;padding:10px 0}
+#proofList strong{font:600 15px system-ui;letter-spacing:0;color:var(--mint)}
+#proofList small{display:block;margin:4px 0}
+#proofList button{margin:5px 0}

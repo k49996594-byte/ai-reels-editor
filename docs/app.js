@@ -222,7 +222,7 @@ $('save').onclick=async()=>{
   message('Подготовка экспорта… Оставьте вкладку открытой.')
   const fail=()=>finish('Ошибка экспорта. Попробуйте короткое видео MP4 и проверьте доступную память.')
   try{
-    const job=worker=new Worker('export.js?v=3')
+    const job=worker=new Worker('export.js?v=6')
     job.onerror=fail
     job.onmessage=({data})=>{
       if(data.error)return fail()

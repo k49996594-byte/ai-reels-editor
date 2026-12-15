@@ -175,7 +175,7 @@
     stop();closePlan();note('')
     const job=jobAI={}
     lock(true)
-    const key=[c.start,c.end,$('language').value,$('speechModel').value].join(':')
+    const key=[c.start,c.end,$('language').value,$('speechModel').value,$('cleanup').checked].join(':')
     const cached=transcripts.get(c.file)
     let words=c.words?.length?c.words:cached?.key===key?cached.words:null
     let stage='речь'

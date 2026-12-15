@@ -1,3 +1,19 @@
+import {prepareVoice} from './voice.js?v=1'
+const get=self.fetch.bind(self)
+self.fetch=async(url,opts)=>{
+  const file=String(url)
+  if(!file.includes('/whisper-small/onnx/')||!file.endsWith('.onnx'))return get(url,opts)
+  const count=file.endsWith('encoder_model_quantized.onnx')?3:4
+  const parts=[]
+  for(let i=0;i<count;i++){
+    postMessage({status:'Whisper Small · '+(count===3?'анализ звука':'расшифровка')+' · загрузка '+(i+1)+' из '+count})
+    const r=await get(file+'.0'+i,opts)
+    if(!r.ok)throw Error('Small')
+    parts.push(await r.blob())
+  }
+  const body=new Blob(parts)
+  return new Response(body,{headers:{'Content-Length':String(body.size)}})
+}
 import {env,pipeline} from './transformers.min.js'
 env.allowLocalModels=true
 env.allowRemoteModels=false
@@ -45,7 +61,7 @@ function gaps(a,from,to,words){
   }
   return missing
 }
-onmessage=async({data:{audio,language,model}})=>{
+onmessage=async({data:{audio:source,language,model,cleanup}})=>{
  try{
   if(!recognize){
    recognize=await pipeline('automatic-speech-recognition','Xenova/whisper-'+model,{
@@ -60,6 +76,8 @@ onmessage=async({data:{audio,language,model}})=>{
    const generate=modelInstance.generate.bind(modelInstance)
    modelInstance.generate=options=>generate({...options,num_frames:Math.max(1,Math.ceil(options.num_frames/2))})
   }
+  postMessage({status:cleanup?'Подавляю фоновый шум…':'Выравниваю громкость…'})
+  const audio=prepareVoice(source,cleanup)
   const ends=split(audio),chunks=[],warnings=[]
   let start=0
   async function decode(lo,hi){
@@ -93,7 +111,12 @@ onmessage=async({data:{audio,language,model}})=>{
     const report=(done,label)=>postMessage({progress:done/audio.length,status:
       'Whisper '+model+' · часть '+(i+1)+' из '+ends.length+' · '+label+' · '+(done/hz).toFixed(1)+' из '+(audio.length/hz).toFixed(1)+' с'})
     report(start,'распознаю')
-    const words=await decode(start,end)
+    // A word spanning a cut belongs to the window containing its midpoint.
+    // Use the surrounding speech for inference, never for extra running time.
+    const context=hz
+    const decoded=await decode(Math.max(0,start-context),Math.min(audio.length,end+context))
+    const words=decoded.filter(({timestamp:[a,b]})=>(a+b)*hz/2>=start&&(a+b)*hz/2<end)
+      .map(({text,timestamp:[a,b]})=>({text,timestamp:[Math.max(start/hz,a),Math.min(end/hz,b)]}))
     for(const [lo,hi] of gaps(audio,start,end,words)){
       report(start,'повторная проверка звука')
       const mid=hi-lo>8*hz?Math.floor((lo+hi)/2):hi
@@ -114,6 +137,13 @@ onmessage=async({data:{audio,language,model}})=>{
     }
     for(const [lo,hi] of gaps(audio,start,end,words))warnings.push([lo/hz,hi/hz])
     for(const w of words)if(w.timestamp[1]-w.timestamp[0]>4)warnings.push(w.timestamp)
+    const prev=chunks.at(-1),next=words[0]
+    if(prev&&next&&prev.text.trim().toLowerCase()===next.text.trim().toLowerCase()&&
+       prev.timestamp[1]===start/hz&&next.timestamp[0]===start/hz&&
+       Math.min(prev.timestamp[1]-prev.timestamp[0],next.timestamp[1]-next.timestamp[0])<.08){
+      prev.timestamp[1]=next.timestamp[1]
+      words.shift()
+    }
     chunks.push(...words)
     report(end,'проверено')
     start=end

@@ -26,12 +26,12 @@ onmessage=async({data:{parts,backing}})=>{
           const name='word'+j+'.png'
           files.push(name)
           fs.writeFile(name,new Uint8Array(await f.png.arrayBuffer()))
-          script+='file '+name+'\n'
-          if(j+1<p.frames.length)script+='duration '+((p.frames[j+1].index-f.index)/25)+'\n'
+          script+='file '+name+'\noption framerate 30\n'
+          if(j+1<p.frames.length)script+='duration '+((p.frames[j+1].index-f.index)/30)+'\n'
         }
         fs.writeFile('timing',script)
         files.push('timing')
-        extra.push('-f','concat','-i','timing')
+        extra.push('-safe','0','-f','concat','-i','timing')
         subtitles='[manual];[manual][2:v]overlay=0:'+p.top
       }
       const media=[...p.rolls]

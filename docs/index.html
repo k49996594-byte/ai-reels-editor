@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:,"><title>Кадр • Монтаж Reels</title>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=6">
 <header><strong><i>▶</i> Кадр</strong><a class="jump" href="#assistant">✦ ИИ-монтажёр</a><small>● &nbsp; Обработка на устройстве</small><button id="save" disabled>↓ &nbsp; Экспорт MP4</button></header>
 <main>
 <fieldset id="desk">
@@ -77,9 +77,16 @@
 <div class="columns">
 <div><h3>01 &nbsp; Речь</h3>
 <label>Язык записи<select id="language"><option value="ru">Русский</option><option value="en">Английский</option></select></label>
-<label>Модель речи<select id="speechModel"><option value="tiny">Whisper Tiny · быстрее</option><option value="base">Whisper Base · больше ресурсов</option></select></label>
+<label>Модель речи<select id="speechModel"><option value="tiny">Whisper Tiny · быстрее</option><option value="base">Whisper Base · больше ресурсов</option><option value="small">Whisper Small · до 280 МБ</option></select></label>
+<label><input type="checkbox" id="cleanup"> Ослабить фоновый шум и музыку</label>
+<p>Только для распознавания. На чистой записи оставьте выключенным. При наложении голосов проверьте результат на слух.</p>
 <button id="transcribe">Распознать и добавить субтитры</button>
-<p>При первой загрузке с учётом среды выполнения — около 65 МБ для Tiny или 105 МБ для Base. Для смены модели нажмите «Распознать и добавить субтитры». Звук остаётся в браузере. Повторное распознавание заменит правки слов.</p>
+<p>При первой загрузке с учётом среды выполнения — около 65 МБ для Tiny, 105 МБ для Base или 280 МБ для Small. Для смены модели нажмите «Распознать и добавить субтитры». Звук остаётся в браузере. Повторное распознавание заменит правки слов.</p>
+<details id="lexicon"><summary>Словарь имён и терминов</summary>
+<label>По одному названию на строку<textarea id="terms" rows="5" maxlength="6000" placeholder="Иннополис&#10;Reels&#10;кадр = Кадр"></textarea></label>
+<p>Для знакомой ошибки укажите «как распознано = как пишется» с одинаковым числом слов. Словарь хранится только в этом браузере.</p>
+<button id="saveTerms">Сохранить словарь</button> <button id="clearTerms">Очистить поле</button>
+<p id="termsStatus" role="status"></p></details>
 <label>Пауза от, с<input id="threshold" type="number" min="0.5" max="60" step=".1" value="1"></label>
 <button id="silence">Найти паузы</button>
 </div>
@@ -100,7 +107,10 @@
 <details><summary>Поддерживаемые команды</summary>
 <p>По одной на строку. В режиме E5 можно описать пожелания своими словами. Доступны действия из списка и настроек выше. Нажмите на пример, чтобы добавить его.</p><div id="examples"></div></details>
 </div></div>
-<div id="transcript" hidden><h3>Расшифровка</h3><p>Время в исходнике, секунды. Нажмите ▶ для проверки. Звёздочка выделяет ключевое слово цветом. Сверьте текст и границы с голосом.</p><div id="words"></div></div>
+<div id="transcript" hidden><h3>Расшифровка</h3>
+<button id="proof">Проверить текст и пунктуацию</button>
+<p>Подсказки по словарю, контексту и паузам. Перед применением прослушайте фразу и отметьте только верные правки.</p>
+<div id="proofList" aria-live="polite"></div><p>Время в исходнике, секунды. Нажмите ▶ для проверки. Звёздочка выделяет ключевое слово цветом. Сверьте текст и границы с голосом.</p><div id="words"></div></div>
 <div id="review" hidden><h3>План монтажа</h3><p>Отметьте нужные изменения. Повторы и слова-паразиты требуют проверки. При нарезке оставляем короткие отступы у границ речи.</p><div id="changes"></div><button id="apply">Применить выбранное</button> <button id="dismiss">Закрыть план</button></div>
 </fieldset>
 <div id="busy" hidden><progress id="speechProgress" max="1" aria-label="Обработано аудио"></progress> <span role="status" id="phase"></span> <button id="abort">Остановить</button></div>
@@ -110,4 +120,4 @@
 <footer>MP4 &nbsp; / &nbsp; 1080 × 1920 &nbsp; / &nbsp; 30 кадров/с<p>Проект хранится до закрытия или обновления вкладки.</p><a class="license" href="GPL-2.txt">FFmpeg.wasm · GPL 2+</a></footer>
 <div role="status" id="status"></div><button id="cancel" hidden>Отменить экспорт</button>
 <div id="result" hidden><video controls playsinline></video><a download="reel.mp4">Скачать MP4</a></div>
-</main><script src="app.js?v=5"></script><script src="ai.js?v=5"></script><script src="studio.js?v=3"></script><script src="director.js?v=5"></script><script src="moments.js?v=5"></script></html>
+</main><script src="app.js?v=6"></script><script src="ai.js?v=6"></script><script src="studio.js?v=3"></script><script src="director.js?v=5"></script><script src="moments.js?v=6"></script><script src="proof.js?v=1"></script></html>
