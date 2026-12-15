@@ -44,7 +44,7 @@ onmessage=async({data:{parts,backing}})=>{
         const zoom=p.move==='in'?'1+0.16*'+fraction:'1.16-0.16*'+fraction
         filters.push("zoompan=z='"+zoom+"':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=1080x1920:fps=30")
       }
-      if(p.grade)filters.push('eq=brightness='+p.grade.light+':saturation='+p.grade.sat)
+      if(p.grade)filters.push('eq=brightness='+p.grade.light+':saturation='+p.grade.sat+':contrast='+(p.grade.contrast||1))
       let graph='[0:v]'+filters.join(',')
       for(const r of media){
         const name='layer'+input

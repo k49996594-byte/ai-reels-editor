@@ -13,19 +13,27 @@ function frameStats(data,w,h){
   }
   const rows=[]
   for(let y=1;y<h-1;y++){
-    let hits=0,yellow=0
+    let hits=0,yellow=0,dark=0
     for(let x=1;x<w-1;x++){
       const i=y*w+x,d=Math.abs(gray[i]-gray[i-1])+Math.abs(gray[i]-gray[i-w])
       weight+=d;center+=d*x
       if(gray[i]>165&&Math.min(gray[i-1],gray[i+1],gray[i+w],gray[i-w])<100){
         hits++
+        if(Math.min(gray[i-1],gray[i+1],gray[i+w],gray[i-w])<60)dark++
         if(data[i*4+2]<135)yellow++
       }
     }
-    if(hits>=6)rows.push({y,yellow,hits})
+    if(hits>=6)rows.push({y,yellow,hits,dark})
   }
-  const text=rows.length>=3&&rows.length<h*.25?{y:avg(rows.map(r=>r.y))/h,size:rows.length/h,yellow:avg(rows.map(r=>r.yellow/r.hits))>.45}:null
-  return {gray,rgb:rgb.map(n=>n/gray.length),light:avg(gray),sat:sat/gray.length,x:weight?center/weight/w:.5,text}
+  const text=rows.length>=3&&rows.length<h*.18&&rows.at(-1).y-rows[0].y<h*.2?{y:avg(rows.map(r=>r.y))/h,size:rows.length/h,yellow:avg(rows.map(r=>r.yellow/r.hits)),dark:avg(rows.map(r=>r.dark/r.hits))}:null
+  const light=avg(gray),thumb=[]
+  let variance=0
+  for(const value of gray)variance+=(value-light)**2
+  for(let y=8;y<h;y+=16)for(let x=8;x<w;x+=16){
+    const i=(y*w+x)*4
+    thumb.push(data[i],data[i+1],data[i+2])
+  }
+  return {gray,thumb,contrast:Math.sqrt(variance/gray.length),rgb:rgb.map(n=>n/gray.length),light,sat:sat/gray.length,x:weight?center/weight/w:.5,text}
 }
 function onceMedia(v,event){
   return new Promise((resolve,reject)=>{
@@ -55,7 +63,7 @@ $('scan').onclick=async()=>{
     await onceMedia(v,'loadeddata')
     const w=canvas.width=160,h=canvas.height=224,g=canvas.getContext('2d',{willReadFrequently:true})
     const end=Math.min(v.duration,60),shots=[0],stats=[]
-    let prev
+    let prev,anchor
     for(let i=0;i<end*5;i++){
       if(id.cancel){report.textContent='Анализ остановлен.';return}
       const t=i/5
@@ -68,24 +76,32 @@ $('scan').onclick=async()=>{
         const color=avg(f.rgb.map((n,j)=>Math.abs(n-stats.at(-1).rgb[j])))
         if((diff/gray.length>42||color>47)&&t-shots.at(-1)>.35)shots.push(t)
       }
+      if(t===shots.at(-1))anchor=gray
+      else if(i%2===0){f.motion=scaleMotion(anchor,gray,w,h);anchor=gray}
       stats.push(f);prev=gray
       report.textContent='Анализ · '+Math.round(100*(i+1)/Math.ceil(end*5))+'%'
     }
     const lens=shots.map((t,i)=>round2((shots[i+1]??end)-t))
-    const text=stats.map(s=>s.text).filter(Boolean)
-    const x=avg(stats.map(s=>s.x)),sat=avg(stats.map(s=>s.sat)),light=avg(stats.map(s=>s.light))
-    const hex='#'+[0,1,2].map(i=>Math.round(avg(stats.map(s=>s.rgb[i]))).toString(16).padStart(2,'0')).join('')
-    const style=text.length>=Math.max(2,stats.length*.1)?{
-      position:clamp(Math.round(100*avg(text.map(s=>s.y))),8,92),
-      size:clamp(Math.round(1920*avg(text.map(s=>s.size))),48,104),
-      ink:avg(text.map(s=>+s.yellow))>.5?'#ffe566':'#ffffff',stroke:9
-    }:null
+    const {style,description}=referenceText(stats)
+    const {moves,inserts,dips}=analyzeShots(stats,shots,lens)
+    report.textContent='Проверяю звуковые акценты…'
+    const audio=await referenceAudio(file,end)
+    if(id.cancel){report.textContent='Анализ остановлен.';return}
+    const mean=key=>avg(stats.map(f=>f[key]))
+    const light=mean('light'),sat=mean('sat'),contrast=mean('contrast')
     const sec=round2(avg(lens))
-    reference={lens:lens.length>1?lens:[],style,x:Math.round(100*x),grade:{light:clamp((light-128)/500,-.09,.09),sat:clamp(.88+sat/300,.88,1.25)}}
-    report.textContent=['Оценка за '+round2(end)+' с · склеек '+(shots.length-1)+' ('+Math.round((shots.length-1)*60/end)+'/мин)',
+    const grade={light:clamp((light-145)/900,0,.04),sat:clamp(1+(sat-55)/900,.98,1.08),
+      contrast:clamp(1+(contrast-55)/1100,.99,1.04)}
+    reference={lens:lens.length>1?lens:[],style,x:Math.round(100*mean('x')),grade,moves,inserts,audio,end}
+    const motion=moves.map((m,i)=>m&&shots[i]+' с '+(m==='in'?'приближение':'отдаление')).filter(Boolean)
+    report.textContent=['Оценка за '+round2(end)+' с · вероятных склеек '+(shots.length-1)+' ('+Math.round((shots.length-1)*60/end)+'/мин)',
       'Планы, с — '+lens.join(' · '),'Среднее '+sec+' с · '+(shots.length===1?'без смены плана':sec<1.5?'быстро':sec<3?'умеренно':'спокойно'),
-      'Центр деталей по ширине '+reference.x+'% · средний цвет '+hex+' · яркость '+Math.round(light*100/255)+'%',
-      style?'Вероятные надписи на высоте '+style.position+'% сверху, '+(style.ink==='#ffffff'?'светлые':'желтоватые')+', контрастные, размер ≈ '+style.size+' пикс. Шрифт неизвестен.':'Надписи уверенно не определены.'].join('\n')
+      'Масштабирование по центру · '+(motion.join(' · ')||'не подтверждено')+'. Крупность героя без распознавания объектов неизвестна.',
+      'Центр деталей '+reference.x+'% · яркость '+Math.round(light*100/255)+'% · контраст (отклонение яркости) '+Math.round(contrast)+' · насыщенность (размах RGB) '+Math.round(sat)+'/255. Исходная цветокоррекция неизвестна.',
+      description,
+      'Провалы до чёрного · '+(dips.length?dips.join(' с, ')+' с':'не обнаружены')+'. Тип переходов и эффекты достоверно не определены.',
+      'Возможные вставки по возврату к похожему кадру · '+inserts.length+(inserts.length?' (≈ '+Math.round(inserts.length*60/end)+'/мин) · '+inserts.map(r=>r.at+' с на '+r.len+' с').join(', '):''),
+      audio.description].join('\n')
     $('match').disabled=false
     $('match').checked=true
     closePlan()
@@ -150,7 +166,7 @@ function camera(c,t){
   const color=colorOf(c)
   const [x,y,w,h]=crop(c)
   ctx.save()
-  if(color)ctx.filter='saturate('+color.sat+') brightness('+(1+color.light)+')'
+  if(color)ctx.filter='contrast('+(color.contrast||1)+') saturate('+color.sat+') brightness('+(1+color.light)+')'
   ctx.drawImage(c.v,x+w*(1-1/zoom)/2,y+h*(1-1/zoom)/2,w/zoom,h/zoom,0,0,1080,1920)
   ctx.restore()
   if(c.heading){

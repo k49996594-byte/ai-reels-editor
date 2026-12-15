@@ -35,12 +35,12 @@ function readExtras(){
   return {music:$('music').files[0],sfx:$('sfx').files[0],duck:$('duck').checked,volume:+$('volume').value/100,hit:Math.max(0,+$('hit').value),
     rolls:files.map((file,i)=>({file,start:Math.max(0,+$('rollAt').value)+i*Math.max(.2,+$('rollLen').value),len:Math.max(.2,+$('rollLen').value)}))}
 }
-async function accents(file){
+async function accents(file,end=Infinity){
   const ctx=new OfflineAudioContext(1,1,16000)
   const a=(await ctx.decodeAudioData(await file.arrayBuffer())).getChannelData(0)
   let prev=0
   const hits=[]
-  for(let i=0;i+800<a.length;i+=800){
+  for(let i=0;i+800<a.length&&i<end*16000;i+=800){
     let energy=0
     for(let j=i;j<i+800;j++)energy+=a[j]**2/800
     if(energy>.002&&energy>prev*2.6&&i/16000-(hits.at(-1)??0)>.32)hits.push(i/16000)
@@ -60,13 +60,15 @@ function interpret(text){
     else if(speed&&+speed[1].replace(',','.')>=.5&&+speed[1].replace(',','.')<=2)cmd.rate=+speed[1].replace(',','.')
     else if(/(^|\s)(не|без|никогда)\s/.test(s))cmd.unknown.push(raw)
     else if(/(сократ|удал|убер|выреж).*(тишин|паузы)/.test(s))cmd.min=+$('threshold').value
-    else if(/плавн.*переход/.test(s))cmd.transition='fade'
+    else if(/через ч[её]рн|переход.*затемнен/.test(s))cmd.transition='fade'
+    else if(/плавн.*переход/.test(s))cmd.transition='cut'
+    else if(/исходн.*цвет|естественн.*цвет|сохрани.*цвет/.test(s))cmd.tone='plain'
     else if(/резк.*(переход|скле)/.test(s))cmd.transition='cut'
     else if(/^(приблизь|приближение)|камер.*(движется|едет|идёт) к /.test(s))cmd.move='in'
     else if(/^(отдали|отдаление)|камер.*(движется|едет|идёт) от /.test(s))cmd.move='out'
     else if(/^ускорь( видео)?$/.test(s))cmd.rate=1.25
     else if(/^замедли( видео)?$/.test(s))cmd.rate=.75
-    else if(/ч[её]рно-бел/.test(s))cmd.tone='mono'
+    else if(/ч[её]рно[- ]бел/.test(s)&&!/титр|надпис|текст/.test(s))cmd.tone='mono'
     else if(/светлее/.test(s))cmd.tone='bright'
     else if(/насыщенн/.test(s))cmd.tone='rich'
     else cmd.unknown.push(raw)
@@ -81,7 +83,7 @@ async function resolveBrief(cmd){
   result.forEach(([first,second],i)=>{
     if(first.score<.88||first.score-second.score<.016)return
     const [,id,value,label]=intents[first.i]
-    if(cmd[id]!==undefined)return
+    if(cmd[id]!==undefined||['mono','fade'].includes(value))return
     cmd[id]=value
     cmd.unknown=cmd.unknown.filter(s=>s!==phrases[i])
     cmd.explanation.push('«'+phrases[i]+'» → '+label)
@@ -98,15 +100,16 @@ async function headlineAt(topic,words,c){
   const [[best]]=await semantic([topic],groups.map(g=>g.map(w=>w.text).join(' ')))
   return best.score>=.84?groups[best.i][0].start:null
 }
-function extraSuggestions(cmd,ref,profile){
+function extraSuggestions(cmd,ref,profile,creative){
   const items=[]
   const add=(label,change)=>items.push({label,checked:true,change})
   if(profile)add('Оформление клиента «'+$('clients').value+'»',c=>c.style={...profile.style})
-  if(ref)add('Референс · центр деталей '+ref.x+'%, цвет'+(ref.style?', оформление слов':'')+(ref.lens.length?', смена крупности по ритму':''),c=>{
-    c.x=ref.x
+  if(ref)add('Референс · центр деталей '+ref.x+'%, цвет'+(ref.style?', оформление слов':'')+(ref.lens.length?', ритм склеек':'')+(ref.moves.some(Boolean)?', движение камеры':''),c=>{
+    if(!creative)c.x=ref.x
     c.grade=ref.grade
     c.style={...c.style,...ref.style}
     c.rhythm=ref.lens
+    c.cameraMoves=ref.moves
   })
   for(const id of effectIds){
     const value=cmd[id]||$(id).value
@@ -178,7 +181,7 @@ async function directPlan(){
           delete local.visible
         }
       }
-      const ops=extraSuggestions(cmd,ref,profile)
+      const ops=extraSuggestions(cmd,ref,profile,creative)
       ops.push(...suggestions(c,local,words,quiet,recognized))
       cmd.unknown.push(...local.unknown)
       if(headline&&!placed){
@@ -238,7 +241,9 @@ function rhythmParts(parts,track,offset){
     let start=c.start
     for(const [i,t] of [...cuts,len].entries()){
       const end=t===len?c.end:c.start+t*(c.rate||1)
-      output.push({...c,start,end,zoom:i%2?Math.min(3,c.zoom*1.14):c.zoom,rhythm:[]})
+      const move=c.move||c.cameraMoves?.[i%c.cameraMoves.length]
+      const zoom=!c.cameraMoves&&i%2?Math.min(3,c.zoom*1.14):c.zoom
+      output.push({...c,start,end,move,zoom,rhythm:[]})
       start=end
     }
     offset+=len

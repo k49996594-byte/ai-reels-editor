@@ -36,8 +36,8 @@
 <div><h3>Референс</h3>
 <label>Пример монтажа<input type="file" accept="video/*" id="reference"></label>
 <button id="scan">Анализировать</button> <button id="halt" hidden>Остановить</button>
-<p id="report" role="status">До 60 секунд, 5 кадров в секунду. Ищем резкие склейки, палитру, детали кадра и контрастные надписи.</p>
-<label><input id="match" type="checkbox" disabled> Перенести ритм, композицию и цвет</label>
+<p id="report" role="status">До 60 секунд, 5 кадров в секунду. Оцениваем смену планов, движение камеры, цвет, надписи, вставки и звуковые пики.</p>
+<label><input id="match" type="checkbox" disabled> Учитывать стиль референса и ритм. Для совмещения с ТЗ выберите «Свободное ТЗ · E5»</label>
 </div>
 <div><h3>Вставки и звук</h3>
 <label>Фото и видео B-roll<input id="roll" type="file" multiple accept="image/*,video/*"></label>
@@ -123,4 +123,4 @@
 <footer>MP4 &nbsp; / &nbsp; 1080 × 1920 &nbsp; / &nbsp; 30 кадров/с<p>Проект хранится до закрытия или обновления вкладки.</p><a class="license" href="GPL-2.txt">FFmpeg.wasm · GPL 2+</a></footer>
 <div role="status" id="status"></div><button id="cancel" hidden>Отменить экспорт</button>
 <div id="result" hidden><video controls playsinline></video><a download="reel.mp4">Скачать MP4</a></div>
-</main><script src="app.js?v=8"></script><script src="ai.js?v=6"></script><script src="studio.js?v=3"></script><script src="director.js?v=6"></script><script src="creative.js?v=1"></script><script src="moments.js?v=6"></script><script src="proof.js?v=1"></script></html>
+</main><script src="app.js?v=9"></script><script src="ai.js?v=7"></script><script src="reference.js?v=1"></script><script src="studio.js?v=4"></script><script src="director.js?v=7"></script><script src="creative.js?v=2"></script><script src="moments.js?v=6"></script><script src="proof.js?v=1"></script></html>

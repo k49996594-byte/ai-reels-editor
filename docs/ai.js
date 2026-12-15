@@ -110,7 +110,47 @@ function listen(c,from,to){
   }
   return button
 }
-function paintWord(g,w,s,t,y){
+function paintGroup(g,c,w,s,t,y){
+  const words=c.words
+  const index=words.indexOf(w)
+  let start=index
+  const boundary=i=>i===0||/[.!?…]$/.test(words[i-1].text)||words[i].start-words[i-1].end>.28
+  while(!boundary(start))start--
+  start+=Math.floor((index-start)/3)*3
+  let end=start+1
+  while(end<words.length&&end<start+3&&!boundary(end))end++
+  const line=words.slice(start,end)
+  g.save()
+  g.font='700 '+s.size+'px '+s.font
+  const gap=g.measureText(' ').width
+  const widths=line.map(v=>g.measureText(v.text).width)
+  const width=widths.reduce((sum,v)=>sum+v,0)+gap*(line.length-1)
+  const scale=Math.min(1,920/Math.max(width,1))
+  g.translate(540,y)
+  g.scale(scale,scale)
+  g.textAlign='left'
+  g.textBaseline='middle'
+  g.lineJoin='round'
+  g.strokeStyle=s.outline
+  g.lineWidth=s.stroke
+  g.shadowColor='rgba(0,0,0,.65)'
+  g.shadowBlur=9
+  g.shadowOffsetY=3
+  let x=-width/2
+  for(const [i,word] of line.entries()){
+    const active=word===w&&c.captions.highlight
+    const dy=active&&c.captions.animated?Math.max(0,4-60*t):0
+    g.fillStyle=active?s.accent:s.ink
+    if(active&&word.key)g.shadowBlur=13
+    else g.shadowBlur=9
+    if(s.stroke)g.strokeText(word.text,x,dy)
+    g.fillText(word.text,x,dy)
+    x+=widths[i]+gap
+  }
+  g.restore()
+}
+function paintWord(g,w,s,t,y,c){
+  if(c.captions)return paintGroup(g,c,w,s,t,y)
   if(!w.text)return
   g.save()
   g.font='bold '+s.size+'px '+s.font
@@ -130,7 +170,7 @@ function paintWord(g,w,s,t,y){
 function previewWord(c,t){
   if(!c.words)return
   const s=styleOf(c),w=c.words.find(w=>t>=w.start&&t<w.end)
-  if(s.visible&&w)paintWord(ctx,w,s,t-w.start,Math.round(s.position*19.2))
+  if(s.visible&&w)paintWord(ctx,w,s,(t-w.start)/(c.rate||1),Math.round(s.position*19.2),c)
 }
 // The PNG sequence uses the concat demuxer's 30 Hz time base.
 async function sequence(c,job){
@@ -150,7 +190,7 @@ async function sequence(c,job){
   for(const [index,w] of [...events].sort((a,b)=>a[0]-b[0])){
     if(worker!==job)return {}
     g.clearRect(0,0,1080,224)
-    if(w)paintWord(g,w,s,(index-at(w.start))/30,112)
+    if(w)paintWord(g,w,s,(index-at(w.start))/30,112,c)
     frames.push({index,png:await new Promise(resolve=>canvas.toBlob(resolve))})
   }
   return {frames,top:Math.round(s.position*19.2)-112}

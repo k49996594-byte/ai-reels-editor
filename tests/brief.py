@@ -37,11 +37,11 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
         if i<2:
             assert page.evaluate('backing.rolls[0].start===4.8 && clips.some(c=>c.words.some(w=>w.key&&w.start===6))')
         if i==0:
-            assert page.evaluate("clips.every(c=>c.transition==='fade'&&c.tone==='plain') && clips.length>=3")
+            assert page.evaluate("clips.every(c=>c.transition==='cut'&&c.tone==='plain') && clips.length>=3")
         if i==1:
             assert page.evaluate("clips.every(c=>c.move==='still') && clips.length<4")
         if i==2:
-            assert page.evaluate("!backing.rolls.length && clips.every(c=>!c.style.visible)")
+            assert page.evaluate("!backing.rolls.length && clips.every(c=>!c.style.visible&&c.tone==='plain'&&c.transition==='cut')")
         if i==0:
             page.click('#save')
             page.wait_for_function("document.querySelector('#cancel').hidden",timeout=180000)

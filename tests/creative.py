@@ -34,7 +34,7 @@ with sync_playwright() as p:
  t.set_input_files('#sfx','hit.wav')
  t.fill('#hit','2.4')
  t.fill('#client','Тест')
- t.fill('#rules','Плавные переходы')
+ t.fill('#rules','Переходы через чёрный')
  t.select_option('#rate','1.25')
  t.click('#storeStyle')
  t.fill('#headline','Привет!')
