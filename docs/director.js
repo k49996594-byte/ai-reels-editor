@@ -54,13 +54,15 @@ function interpret(text){
   cmd.unknown=[]
   for(const raw of rest){
     const s=raw.trim().toLowerCase()
+    const styling=/стилистик|в стиле|настроени|атмосфер|референс|сюжет|эстетик/.test(s)
+    const request=/^(?:сдела[йт]|добав|примен|включ|перевед|обесцвет|хочу|пусть|использу)/.test(s)
     const speed=s.match(/^(?:скорость|ускорь в)\s*(\d+(?:[.,]\d+)?)\s*(?:раза?|x|×)?$/)
     const head=raw.match(/^заголовок\s*[:—-]\s*(.+)/i)
     if(head)cmd.headline=head[1].slice(0,60)
     else if(speed&&+speed[1].replace(',','.')>=.5&&+speed[1].replace(',','.')<=2)cmd.rate=+speed[1].replace(',','.')
     else if(/(^|\s)(не|без|никогда)\s/.test(s))cmd.unknown.push(raw)
     else if(/(сократ|удал|убер|выреж).*(тишин|паузы)/.test(s))cmd.min=+$('threshold').value
-    else if(/через ч[её]рн|переход.*затемнен/.test(s))cmd.transition='fade'
+    else if(!styling&&/переход.*(?:через ч[её]рн|затемнен)|^через ч[её]рн/.test(s))cmd.transition='fade'
     else if(/плавн.*переход/.test(s))cmd.transition='cut'
     else if(/исходн.*цвет|естественн.*цвет|сохрани.*цвет/.test(s))cmd.tone='plain'
     else if(/резк.*(переход|скле)/.test(s))cmd.transition='cut'
@@ -68,26 +70,68 @@ function interpret(text){
     else if(/^(отдали|отдаление)|камер.*(движется|едет|идёт) от /.test(s))cmd.move='out'
     else if(/^ускорь( видео)?$/.test(s))cmd.rate=1.25
     else if(/^замедли( видео)?$/.test(s))cmd.rate=.75
-    else if(/ч[её]рно[- ]бел/.test(s)&&!/титр|надпис|текст/.test(s))cmd.tone='mono'
-    else if(/светлее/.test(s))cmd.tone='bright'
-    else if(/насыщенн/.test(s))cmd.tone='rich'
+    else if(!styling&&(request||/^ч[её]рно[- ]бел/.test(s))&&/ч[её]рно[- ]бел|обесцвет/.test(s)&&!/титр|надпис|текст/.test(s))cmd.tone='mono'
+    else if(!styling&&/светлее/.test(s)&&(request||s==='светлее'||/кадр|видео|картинк/.test(s)))cmd.tone='bright'
+    else if(!styling&&/насыщенн/.test(s)&&/цвет|краск|оттен|видео|картинк/.test(s))cmd.tone='rich'
     else cmd.unknown.push(raw)
   }
   return cmd
 }
+// Cosine similarity is a ranking signal. Only grounded requests can authorize an effect.
+const abstain=[
+  'Общее пожелание к стилю и настроению ролика без конкретной команды',
+  'Используй загруженный пример монтажа как стилистический ориентир',
+  'Оставь всё естественным, без изменений',
+  'Описание сюжета и того, что происходит в кадре'
+]
+const candidates=[
+  ...intents.filter(([,id,value])=>id==='move'||value==='rich'||value==='bright'),
+  ['Пусть кадры часто сменяют друг друга, быстрый темп монтажа','pace',2,'Частая смена планов'],
+  ['Дай зрителю время рассмотреть каждый кадр, длинные планы','pace',7,'Длинные планы']
+]
+const domains={
+  move:/камер|объектив|план|зум|наезд|приблиз|отдал/i,
+  tone:/цвет|краск|оттен|освещ|светле|ярк|сочн/i,
+  pace:/темп|ритм|план|скле|смен.{0,12}кадр/i
+}
+async function matchInstructions(phrases){
+  const result=await semantic(phrases,[...candidates.map(i=>i[0]),...abstain,...directions.map(d=>d[0])])
+  return result.map(([first,second],i)=>{
+    const action=candidates[first.i]
+    if(!action||first.score<.90||first.score-second.score<.02)return null
+    const [,id,value,label]=action
+    if(!domains[id].test(phrases[i])||/стилистик|в стиле|референс|эстетик/i.test(phrases[i]))return null
+    return {id,value,label}
+  })
+}
 async function resolveBrief(cmd){
   if($('mode').value!=='semantic'||!cmd.unknown.length)return
-  const phrases=cmd.unknown.filter(s=>!/(^|\s)(не|без|никогда)\s/i.test(s))
-  if(!phrases.length)return
-  const result=await semantic(phrases,intents.map(i=>i[0]))
-  result.forEach(([first,second],i)=>{
-    if(first.score<.88||first.score-second.score<.016)return
-    const [,id,value,label]=intents[first.i]
-    if(cmd[id]!==undefined||['mono','fade'].includes(value))return
-    cmd[id]=value
+  const phrases=cmd.unknown.slice()
+  const result=await matchInstructions(phrases)
+  result.forEach((action,i)=>{
+    if(!action||action.id==='pace'||cmd[action.id]!==undefined)return
+    cmd[action.id]=action.value
     cmd.unknown=cmd.unknown.filter(s=>s!==phrases[i])
-    cmd.explanation.push('«'+phrases[i]+'» → '+label)
+    cmd.explanation.push('«'+phrases[i]+'» → '+action.label)
   })
+}
+// Apply constraints both before proposing effects and after merging every source of settings.
+function enforceGuide(c,g){
+  if(g.natural||g.plain){c.tone='plain';delete c.grade}
+  if(g.noFade||g.soft||g.plain)c.transition='cut'
+  if(g.still){c.move='still';c.zoom=1}
+  if(g.normalRate)c.rate=1
+  if(g.noText)c.style={...c.style,visible:false}
+  if(g.continuous)c.rhythm=[]
+}
+function constrainBrief(cmd,g,extra){
+  enforceGuide(cmd,g)
+  if(g.still)delete cmd.zoom
+  if(g.keepPauses||g.continuous)delete cmd.min
+  if(g.noText){cmd.visible=false;cmd.keys=[]}
+  if(g.noRoll)extra.rolls=[]
+  if(g.noMusic)delete extra.music
+  if(g.plain||g.restricted)delete extra.sfx
 }
 async function headlineAt(topic,words,c){
   if(!topic)return c.start
@@ -133,12 +177,14 @@ async function directPlan(){
   const group=$('allClips').checked?[...clips]:[current]
   const creative=$('mode').value==='creative'
   const brief=$('rules').value+'\n'+$('brief').value
-  const guide=creative?creativeGuide(brief):null
-  const cmd=interpret(guide?.positive??brief)
+  const guide=creativeGuide(brief)
+  const cmd=interpret(guide.positive)
   cmd.explanation=[]
   const topic=$('topic').value.trim(),headline=cmd.headline||$('headline').value.trim()
-  const ref=$('match').checked?reference:null,profile=profiles.get($('clients').value)
+  const ref=$('match').checked&&!guide.noReference?reference:null,profile=profiles.get($('clients').value)
   const extra=readExtras()
+  if(guide.referenceRequested&&!ref&&!guide.noReference)guide.warnings.push('Референс не выбран или перенос выключен. Стиль не перенесён.')
+  constrainBrief(cmd,guide,extra)
   const items=[]
   try{
     $('phase').textContent='Разбираю задание…'
@@ -150,6 +196,7 @@ async function directPlan(){
     }
     try{await resolveBrief(cmd)}catch{cmd.unknown.push('Модель недоступна, использованы команды')}
     if(!isActive())return
+    constrainBrief(cmd,guide,extra)
     if(!topic)releaseLanguage()
     if(cmd.min!==undefined&&!(cmd.min>=.5&&cmd.min<=60))return note('Выберите паузу от 0,5 до 60 секунд.')
     if($('beat').checked&&extra.music){
@@ -194,6 +241,7 @@ async function directPlan(){
       }
       for(const op of ops){
         op.owner=c
+        op.guide=guide
         if(group.length>1)op.label='№'+(clips.indexOf(c)+1)+' · '+op.label
         items.push(op)
       }
@@ -215,8 +263,8 @@ async function directPlan(){
       items.push({label:label||'Убрать вставки и добавленный звук',global:extra,checked:true,change:()=>{}})
     }
     review(current,items)
-    const info=[...cmd.explanation,...cmd.unknown.map(s=>'Не выполнено или пока не поддерживается — '+s)]
-    if($('automatic').checked&&items.length&&items.every(a=>a.checked)&&!cmd.unknown.length){
+    const info=[...guide.limits,...guide.warnings,...cmd.explanation,...cmd.unknown.map(s=>'Не выполнено или пока не поддерживается — '+s)]
+    if(!guide.warnings.length&&$('automatic').checked&&items.length&&items.every(a=>a.checked)&&!cmd.unknown.length){
       applyDirector()
       note([...info,$('notice').textContent,'Удаление повторов и слов-паразитов требует отдельной проверки.'].join('\n'))
     }else note([...info,items.length?'Проверьте план перед применением.':'Нет предложений.'].join('\n'))
@@ -262,6 +310,8 @@ function applyDirector(){
     if(!ops.length&&!track.hits){output.push(source);continue}
     const c={...source}
     ops.forEach(a=>a.change?.(c))
+    const guide=planItems.find(a=>a.owner===source)?.guide
+    if(guide)enforceGuide(c,guide)
     let start=c.start
     const parts=[]
     const cuts=ops.filter(a=>!a.change).sort((a,b)=>a.start-b.start)
@@ -276,7 +326,9 @@ function applyDirector(){
       if(p.words)p.words=p.words.filter(w=>Math.min(w.end,p.end)-Math.max(w.start,p.start)>.03)
     })
     focus??=output.length
-    output.push(...rhythmParts(parts,track,total(output)))
+    const arranged=guide?.continuous?parts:rhythmParts(parts,track,total(output))
+    if(guide)for(const piece of arranged)enforceGuide(piece,guide)
+    output.push(...arranged)
   }
   commitDirector({output,track,focus})
 }

@@ -30,7 +30,64 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
             assert t.evaluate("reference.moves.includes('in')")
     assert t.evaluate("""reference.lens.join(',')==='2,2,2' && reference.inserts.length===1 &&
         reference.style.position>60 && reference.style.ink!=='#ffffff' && Math.abs(reference.audio.period-.5)<.06""")
-    t.select_option('#mode','creative')
+    request='Смонтируй мой Reels в стилистике загруженного видео-референса'
+    ban='Не добавляй чёрно-белую обработку'
+    # Проверяем именно путь, где прежняя E5 выбирала монохром из закрытого списка.
+    assert t.evaluate("""async q=>{
+        const [[legacy]]=await semantic([q],intents.map(i=>i[0]))
+        const [now]=await matchInstructions([q])
+        releaseLanguage()
+        return intents[legacy.i][2]==='mono' && !now
+    }""",request)
+    assert t.evaluate('''()=>{
+        const requests=['В стиле чёрно-белого кино','Хочу насыщенную историю с неожиданным финалом','Сделай в эстетике старого кино']
+        if(requests.some(q=>interpret(q).tone))return false
+        if(interpret('Сделай видео чёрно-белым').tone!=='mono')return false
+        return ['Монохром не нужен','Без чёрно‑белого фильтра','Не обесцвечивай картинку','Исключи Ч/Б'].every(q=>{
+            const g=creativeGuide(q)
+            const clip={tone:'mono',grade:{sat:0}}
+            enforceGuide(clip,g)
+            return clip.tone==='plain'&&!clip.grade&&!g.warnings.length
+        })
+    }''')
+    t.fill('#rules','Сделай видео чёрно-белым')
+    t.select_option('#tone','mono')
+    t.fill('#brief',request+'\n'+ban)
+    for mode in ['semantic','creative']:
+        t.select_option('#mode',mode)
+        t.click('#plan')
+        t.wait_for_selector('#busy',state='hidden',timeout=150000)
+        assert 'Не удалось учесть' not in t.inner_text('#notice')
+        assert 'Чёрно-белый кадр' not in t.inner_text('#changes')
+        if mode=='semantic':
+            # Запрет нельзя отключить, сняв галочку нейтрального цвета.
+            t.locator('#changes input').last.uncheck()
+        t.click('#apply')
+        assert t.evaluate("""clips.length===3 && clips.every(c=>c.tone==='plain'&&!c.grade&&
+          c.transition!=='fade'&&c.style.position===reference.style.position&&c.style.ink===reference.style.ink)""")
+        if mode=='creative':
+            t.click('#save')
+            t.wait_for_function("$('cancel').hidden",timeout=150000)
+            with t.expect_download() as d:
+                t.click('a[download]')
+            d.value.save_as('matching.mp4')
+            pixels=sp.check_output(['ffmpeg','-v','error','-ss','0.5','-i','matching.mp4','-frames:v','1',
+                '-vf','scale=270:480','-pix_fmt','rgb24','-f','rawvideo','-'])
+            assert pixels[2]-pixels[0]>80
+            lower=pixels[285*810:345*810]
+            assert sum(lower[j]>190 and lower[j+1]>170 and lower[j+2]<165 for j in range(0,len(lower),3))>20
+        t.click('#undo')
+    t.fill('#rules','')
+    t.select_option('#tone','')
+    t.uncheck('#match')
+    t.fill('#brief','Сделай что-нибудь необычное')
+    t.click('#plan')
+    t.wait_for_selector('#busy',state='hidden',timeout=150000)
+    t.click('#apply')
+    assert t.evaluate("""clips.length===1 && current.tone==='plain' && current.transition==='cut'
+        && current.move==='still' && !current.captions.highlight && current.style.ink==='#ffffff'""")
+    t.click('#undo')
+    t.check('#match')
     t.fill('#brief','Напряжённая история с тайной. Сохрани исходный цвет. Белые субтитры вверху. Без резких переходов. Без приближений.')
     t.click('#plan')
     t.wait_for_selector('#busy',state='hidden',timeout=150000)

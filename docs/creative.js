@@ -7,17 +7,29 @@ const directions=[
 ]
 function creativeGuide(brief){
   const g={warnings:[],limits:[]},positive=[]
-  for(const raw of brief.split(/[;!?\n]+|\.\s+|,\s+|\s+(?:но|и)\s+(?=не |без )/i)){
+  const clauses=brief.normalize('NFKC').replace(/[‐‑‒–—−]/g,'-')
+    .split(/[;!?\n]+|\.\s+|,\s+|\s+(?:но|и)\s+(?=не |без )/i)
+  for(const raw of clauses){
     const phrase=raw.trim().toLowerCase()
     if(!phrase)continue
-    const index=phrase.search(/(?:^|\s)(?:не|без|никак[а-яё]*|никогда)\s/)
-    if(index<0){positive.push(raw);continue}
-    if(index>0)positive.push(raw.slice(0,index))
-    const negative=phrase.slice(index)
+    if(/^заголовок\s*[:\-]/.test(phrase)){positive.push(raw);continue}
+    const index=phrase.search(/(?:^|[\s:])(не|без|никак[а-яё]*|никогда|исключи[а-яё]*|избегай[а-яё]*|запрещ[а-яё]*|откажись|ни)(?=\s|$)/)
+    // Bind a postposed prohibition to the object on its left as well.
+    const tail=index<0?'':phrase.slice(index).trim()
+    const trailing=/^не (нуж|надо|стоит|добавляй$|применяй$|используй$)/.test(tail)
+    const negative=trailing?phrase:tail
+    const request=index<0?raw.trim():trailing?'':raw.trim().slice(0,index)
+    if(request){
+      // Referencing a style is separate from requesting an operation.
+      const reference=/референс|по образцу|как (?:в|на) (?:примере|образце)|пример[ау]? монтаж/i.test(request)
+      if(reference)g.referenceRequested=true
+      if(!reference||/(приблиз|отдал|затемн|субтитр|цвет|ускор|замедл|переход|камер)/i.test(request))positive.push(request)
+    }
+    if(index<0)continue
     const before=g.limits.length
     function limit(key,label){g[key]=true;g.limits.push(label)}
     if(/затемн|через ч[её]рн|переход.*ч[её]рн/.test(negative))limit('noFade','без затемнения')
-    if(/цвет|ч[её]рно.бел|монохром|ч[/-]?б(?:\s|$)/.test(negative))limit('natural','сохранить исходный цвет')
+    if(/цвет|ч[её]рно[- ]?бел|монохром|обесцве|градаци.*сер|ч[/-]?б(?:\s|$)/.test(negative))limit('natural','сохранить исходный цвет')
     if(/анимац/.test(negative))limit('staticText','текст без анимации')
     if(/выделен|подсвет/.test(negative))limit('noAccent','текст без акцентов')
     if(/сует|спешк|тороп/.test(negative))limit('slow','неспешный ритм')
@@ -27,13 +39,18 @@ function creativeGuide(brief){
     else if(/переход/.test(negative))limit('noFade','без эффекта перехода')
     if(/скле|нарез|режь|разрез/.test(negative)&&!g.soft)limit('continuous','без новых склеек')
     if(/эффект|ярк|насыщ|фильтр/.test(negative))limit('plain','исходный цвет, без звуковых эффектов')
-    if(/камер|приближ|зум|наезд|движен/.test(negative))limit('still','статичная камера')
+    if(/камер|приближ|отдал|зум|масштаб|наезд|движен/.test(negative))limit('still','статичная камера')
     if(/титр/.test(negative)&&!/анимац|обводк|подсвет|выделен/.test(negative))limit('noText','скрыть автосубтитры')
     if(/встав|перебив|b.roll/.test(negative))limit('noRoll','без вставок')
     if(/музык/.test(negative))limit('noMusic','без музыки')
     if(/ускор|замедл/.test(negative))limit('normalRate','исходная скорость')
-    if(before===g.limits.length)g.warnings.push('Не удалось учесть — '+raw)
+    if(/референс/.test(negative)&&before===g.limits.length)limit('noReference','не переносить стиль референса')
+    if(before===g.limits.length&&!/без (засечек|обводк)/.test(negative)){
+      g.warnings.push('Неясное ограничение, автоматические эффекты отключены — '+raw)
+      g.restricted=true
+    }
   }
+  if(g.restricted)Object.assign(g,{natural:true,noFade:true,still:true,normalRate:true,keepPauses:true,continuous:true,noRoll:true,noReference:true})
   g.positive=positive.join('\n')
   const text=g.positive.toLowerCase()
   const pace=text.match(/кажды[еийую]+\s*(\d+(?:[.,]\d+)?)\s*с/)
@@ -92,40 +109,36 @@ async function creativePlan({group,guide:g,cmd,items,extra,topic,ref}){
   }
   const clauses=cmd.unknown.filter(s=>g.positive.includes(s)).map(s=>s.trim()).filter(s=>s.length>=8)
   const mood=cmd.unknown.filter(s=>g.positive.includes(s)).join(' ')
-  // Сопоставляем только обратимые визуальные действия, без удаления речи.
-  const visual=intents.filter(([,id])=>id==='move')
-  const tempo=['Пусть кадры часто сменяют друг друга, быстрый темп монтажа','Дай зрителю время рассмотреть каждый кадр, длинные планы']
   if(clauses.length){
-    const matches=await semantic(clauses,[...visual.map(v=>v[0]), ...tempo,...directions.map(d=>d[0])])
-    matches.forEach(([best,next],i)=>{
-      if(best.i>=visual.length+tempo.length||best.score<.88||best.score-next.score<.014)return
-      if(best.i>=visual.length){
-        g.pace??=best.i===visual.length?2:7
-        return
+    const matches=await matchInstructions(clauses)
+    for(const match of matches){
+      if(!match)continue
+      const {id,value,label}=match
+      if(id==='pace')g.pace??=value
+      else if(id==='move'&&!cmd.move&&!$('move').value&&!g.still){
+        cmd.move=value
+        lines.push(label)
       }
-      const [,id,value,label]=visual[best.i]
-      if(cmd[id]||$(id).value||g.still)return
-      cmd[id]=value
-      lines.push('«'+clauses[i]+'» → '+label)
-    })
+    }
   }
   const names=g.noRoll?[]:extra.rolls.map(r=>r.file.name.replace(/\.[^.]+$/,'').replace(/[_-]/g,' '))
   const focusText=topic||mood||'Главная мысль и полезный вывод'
-  const queries=[mood||focusText,...directions.map(d=>d[0]),focusText,'Самое важное открытие, польза и главный вывод',...names,...units.map(u=>u.text)]
+  const queries=[mood||focusText,...directions.map(d=>d[0]),...abstain,focusText,'Самое важное открытие, польза и главный вывод',...names,...units.map(u=>u.text)]
   const [request,...vectors]=await semantic(queries,[],true)
   const similarity=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0)
   const ranked=directions.map(d=>({d,score:similarity(request,vectors.shift())})).sort((a,b)=>b.score-a.score)
-  const uncertain=!mood||ranked[0].score<.79||ranked[0].score-ranked[1].score<.006
+  const baseline=Math.max(...vectors.splice(0,abstain.length).map(v=>similarity(request,v)))
+  const uncertain=g.restricted||!mood||ranked[0].score<.84||ranked[0].score-Math.max(baseline,ranked[1].score)<.01
   const [style,basePace]=uncertain?['Нейтральная подача',5]:ranked[0].d
   const rhythm=!g.slow&&!g.pace&&ref?.lens.length?ref.lens:null
-  const singleTake=ref&&!ref.lens.length&&!g.pace&&!g.slow
+  const singleTake=ref?!ref.lens.length&&!g.pace&&!g.slow:uncertain&&!g.pace&&!extra.hits
   const pace=g.slow?7:g.pace||(rhythm?round2(avg(rhythm)):basePace)
   if(ref){
     lines.push('Референс · '+(rhythm?'длины планов '+rhythm.join(' / ')+' с с привязкой к фразам':singleTake?'без новых склеек':'темп по ТЗ или стилю'))
     if(ref.audio.period&&!g.noMusic)lines.push('Пульс референса ≈ '+Math.round(60/ref.audio.period)+' уд/мин · ориентир для границ фраз')
     if(ref.inserts.length&&names.length)lines.push('Длительности вероятных вставок · '+ref.inserts.map(r=>r.len).join(' / ')+' с')
   }
-  if(uncertain)g.warnings.push('Стиль неоднозначен. Предложен нейтральный вариант.')
+  if(uncertain&&!ref&&mood)g.warnings.push('Стиль неоднозначен. Предложен нейтральный вариант.')
   lines.push(style+(singleTake||g.continuous?'':' · ориентир смены плана '+pace+' с'))
   if(mood)lines.push('Смысловой ориентир E5, без гарантии выполнения всех условий — '+mood)
   if(g.limits.length)lines.push([...new Set(g.limits)].join(' · '))
@@ -141,6 +154,11 @@ async function creativePlan({group,guide:g,cmd,items,extra,topic,ref}){
   for(const [index,source] of clips.entries()){
     if(!group.includes(source)){append(source);continue}
     const {c,phrases,gaps}=rows.shift()
+    if(uncertain&&!ref){
+      c.captions={animated:false,highlight:false}
+      c.style={...c.style,ink:'#ffffff',outline:'#111318',stroke:5,...g.caption}
+    }
+    enforceGuide(c,g)
     const rate=c.rate||1
     const key=[...phrases].sort((a,b)=>b.score-a.score)[0]
     if(!key)g.warnings.push('№'+(index+1)+' · нет речи с метками. Только оформление.')
@@ -152,19 +170,20 @@ async function creativePlan({group,guide:g,cmd,items,extra,topic,ref}){
     c.transition=g.soft||g.noFade||g.plain?'cut':cmd.transition||$('transition').value||'cut'
     if(c.grade)lines.push('Мягкая коррекция · яркость +'+Math.round(c.grade.light*100)+'% · контраст ×'+round2(c.grade.contrast)+' · насыщенность ×'+round2(c.grade.sat))
     const sub=styleOf(c)
-    if(phrases.length&&sub.visible)lines.push('Текст по группам · '+sub.size+' пикс. · '+sub.position+'% сверху · '+sub.ink+' · обводка '+sub.stroke+' пикс.'+(g.noAccent?'':' · подсветка '+sub.accent))
+    if(phrases.length&&sub.visible)lines.push('Текст по группам · '+sub.size+' пикс. · '+sub.position+'% сверху · '+sub.ink+' · обводка '+sub.stroke+' пикс.'+(!c.captions.highlight?'':' · подсветка '+sub.accent))
     let shot=0
     c.rhythm=[]
     let start=c.start
     const render=end=>{
       if(end<=start)return
       const local=phrases.filter(u=>u.start>=start&&u.start<end)
-      const accent=key&&local.includes(key)
+      const accent=!uncertain&&key&&local.includes(key)
       const measured=ref&&ref.moves[shot%ref.moves.length]
-      const move=g.still?'still':cmd.move||$('move').value||(g.soft?'still':measured||(!ref&&accent?'in':'still'))
+      const move=g.still?'still':cmd.move||$('move').value||(g.soft?'still':measured||'still')
       shot++
       const words=c.words?.filter(w=>inside({start,end},w)).map(w=>accent&&key.words.includes(w)?{...w,key:true}:w)
       const p={...c,start,end,words,move}
+      enforceGuide(p,g)
       for(const u of local){
         u.at=offset+(u.start-start)/rate
         u.until=offset+(u.end-start)/rate
