@@ -100,7 +100,8 @@
 </div>
 <div><h3>03 &nbsp; Техническое задание</h3>
 <textarea id="brief" rows="4" aria-label="Техническое задание" placeholder="Убери паузы длиннее 1 с&#10;Добавь субтитры&#10;Выдели слово радуга"></textarea>
-<label>Разбор задания<select id="mode"><option value="simple">Быстрый · без модели</option><option value="semantic">По смыслу · E5, около 155 МБ</option></select></label>
+<label>Разбор задания<select id="mode"><option value="simple">Быстрый · без модели</option><option value="semantic">По смыслу · E5, около 155 МБ</option><option value="creative">Свободное ТЗ · E5</option></select></label>
+<p id="creativeHint" hidden>Опишите настроение и темп. Главную мысль укажите в поле темы. Для вставок используйте описательные имена файлов. E5 сравнивает смысл текста и речи с образцами, сложные условия может упустить. План всегда требует просмотра. При отсутствии слов запустится распознавание.</p>
 <label><input id="allClips" type="checkbox"> Все фрагменты</label>
 <label><input id="automatic" type="checkbox"> Применять автоматически</label>
 <button id="plan">✦ ИИ-монтаж</button>
@@ -111,7 +112,7 @@
 <button id="proof">Проверить текст и пунктуацию</button>
 <p>Подсказки по словарю, контексту и паузам. Перед применением прослушайте фразу и отметьте только верные правки.</p>
 <div id="proofList" aria-live="polite"></div><p>Время в исходнике, секунды. Нажмите ▶ для проверки. Звёздочка выделяет ключевое слово цветом. Сверьте текст и границы с голосом.</p><div id="words"></div></div>
-<div id="review" hidden><h3>План монтажа</h3><p>Отметьте нужные изменения. Повторы и слова-паразиты требуют проверки. При нарезке оставляем короткие отступы у границ речи.</p><div id="changes"></div><button id="apply">Применить выбранное</button> <button id="dismiss">Закрыть план</button></div>
+<div id="review" hidden><h3>План монтажа</h3><p>Отметьте нужные изменения. Повторы и слова-паразиты требуют проверки. При нарезке оставляем короткие отступы у границ речи.</p><div id="changes" style="white-space:pre-line"></div><button id="apply">Применить выбранное</button> <button id="dismiss">Закрыть план</button></div>
 </fieldset>
 <div id="busy" hidden><progress id="speechProgress" max="1" aria-label="Обработано аудио"></progress> <span role="status" id="phase"></span> <button id="abort">Остановить</button></div>
 <p id="speechReport" role="status"></p>
@@ -120,4 +121,4 @@
 <footer>MP4 &nbsp; / &nbsp; 1080 × 1920 &nbsp; / &nbsp; 30 кадров/с<p>Проект хранится до закрытия или обновления вкладки.</p><a class="license" href="GPL-2.txt">FFmpeg.wasm · GPL 2+</a></footer>
 <div role="status" id="status"></div><button id="cancel" hidden>Отменить экспорт</button>
 <div id="result" hidden><video controls playsinline></video><a download="reel.mp4">Скачать MP4</a></div>
-</main><script src="app.js?v=6"></script><script src="ai.js?v=6"></script><script src="studio.js?v=3"></script><script src="director.js?v=5"></script><script src="moments.js?v=6"></script><script src="proof.js?v=1"></script></html>
+</main><script src="app.js?v=6"></script><script src="ai.js?v=6"></script><script src="studio.js?v=3"></script><script src="director.js?v=6"></script><script src="creative.js?v=1"></script><script src="moments.js?v=6"></script><script src="proof.js?v=1"></script></html>

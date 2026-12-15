@@ -1,0 +1,178 @@
+// Ограничения применяются после профиля, референса и рекомендаций E5.
+const directions=[
+  ['Энергичная реклама, стремительный ритм, азарт, драйв и яркие краски',2,'rich','cut'],
+  ['Тихая лирическая история, нежность, уют, неспешное созерцание',7,'plain','fade'],
+  ['Напряжённое драматичное кино, тайна, тревога и ожидание развязки',4,'mono','fade'],
+  ['Деловой разбор, экспертное объяснение, ясная сдержанная подача',5,'plain','cut']
+]
+function creativeGuide(brief){
+  const g={warnings:[],limits:[]},positive=[]
+  for(const raw of brief.split(/[;!?\n]+|\.\s+|,\s+|\s+(?:но|и)\s+(?=не |без )/i)){
+    const phrase=raw.trim().toLowerCase()
+    if(!phrase)continue
+    const index=phrase.search(/(?:^|\s)(?:не|без|никак[а-яё]*|никогда)\s/)
+    if(index<0){positive.push(raw);continue}
+    if(index>0)positive.push(raw.slice(0,index))
+    const negative=phrase.slice(index)
+    const before=g.limits.length
+    function limit(key,label){g[key]=true;g.limits.push(label)}
+    if(/сует|спешк|тороп/.test(negative))limit('slow','неспешный ритм')
+    if(/начал|вступлен|первые секун/.test(negative))limit('keepStart','сохранить начало')
+    if(/пауз|тишин/.test(negative))limit('keepPauses','оставить паузы')
+    if(/резк|рывк|скачк/.test(negative))limit('soft','мягкая смена кадров')
+    else if(/переход/.test(negative))limit('noFade','без эффекта перехода')
+    if(/скле|нарез|режь|разрез/.test(negative)&&!g.soft)limit('continuous','без новых склеек')
+    if(/эффект|ярк|насыщ|фильтр/.test(negative))limit('plain','исходный цвет, без звуковых эффектов')
+    if(/камер|приближ|зум|наезд|движен/.test(negative))limit('still','статичная камера')
+    if(/титр/.test(negative))limit('noText','скрыть автосубтитры')
+    if(/встав|перебив|b.roll/.test(negative))limit('noRoll','без вставок')
+    if(/музык/.test(negative))limit('noMusic','без музыки')
+    if(/ускор|замедл/.test(negative))limit('normalRate','исходная скорость')
+    if(before===g.limits.length)g.warnings.push('Не удалось учесть — '+raw)
+  }
+  g.positive=positive.join('\n')
+  return g
+}
+
+function speechUnits(c){
+  const units=[]
+  let words=[]
+  const active=(c.words||[]).filter(w=>inside(c,w))
+  active.forEach((w,i)=>{
+    words.push(w)
+    const next=active[i+1]
+    if(next&& (next.start<w.end||(!/[.!?…]$/.test(w.text)&&next.start-w.end<.42&&!(words.length>=6&&/[,;:]$/.test(w.text)))))return
+    units.push({words,start:Math.max(c.start,words[0].start),end:Math.min(c.end,w.end),
+      text:words.map(x=>x.text).join(' ')})
+    words=[]
+  })
+  return units
+}
+
+// План строится на копиях. Интервалы речи остаются в координатах исходника.
+async function creativePlan({group,guide:g,cmd,items,extra,topic,ref}){
+  const rows=[],units=[],lines=[]
+  const track={...extra,rolls:[],hits:null}
+  if(g.noMusic)delete track.music
+  if(g.plain)delete track.sfx
+  for(const source of group){
+    const c={...source},ops=items.filter(a=>a.owner===source&&a.checked)
+    ops.forEach(a=>a.change?.(c))
+    if(g.normalRate)c.rate=1
+    if(g.noText)c.style={...c.style,visible:false}
+    const phrases=speechUnits(c)
+    const gaps=ops.filter(a=>!a.change&&!g.continuous&&phrases.length&&
+      (!g.keepStart||a.start>phrases[0].end)&&!phrases.some(u=>u.start<a.end&&u.end>a.start))
+    rows.push({c,phrases,gaps})
+    units.push(...phrases)
+  }
+  const clauses=cmd.unknown.filter(s=>g.positive.includes(s)).map(s=>s.trim()).filter(s=>s.length>=8)
+  const mood=cmd.unknown.filter(s=>g.positive.includes(s)).join(' ')
+  // Сопоставляем только обратимые визуальные действия, без удаления речи.
+  const visual=intents.filter(([,id])=>['move','transition','tone'].includes(id))
+  const tempo=['Пусть кадры часто сменяют друг друга, быстрый темп монтажа','Дай зрителю время рассмотреть каждый кадр, длинные планы']
+  if(clauses.length){
+    const matches=await semantic(clauses,[...visual.map(v=>v[0]), ...tempo,...directions.map(d=>d[0])])
+    matches.forEach(([best,next],i)=>{
+      if(best.i>=visual.length+tempo.length||best.score<.88||best.score-next.score<.014)return
+      if(best.i>=visual.length){
+        g.pace=best.i===visual.length?2:7
+        return
+      }
+      const [,id,value,label]=visual[best.i]
+      if(cmd[id]||$(id).value||g.plain&&id==='tone'||g.still&&id==='move'||(g.soft||g.noFade)&&id==='transition')return
+      cmd[id]=value
+      lines.push('«'+clauses[i]+'» → '+label)
+    })
+  }
+  const names=g.noRoll?[]:extra.rolls.map(r=>r.file.name.replace(/\.[^.]+$/,'').replace(/[_-]/g,' '))
+  const focusText=topic||mood||'Главная мысль и полезный вывод'
+  const queries=[mood||focusText,...directions.map(d=>d[0]),focusText,'Самое важное открытие, польза и главный вывод',...names,...units.map(u=>u.text)]
+  const [request,...vectors]=await semantic(queries,[],true)
+  const similarity=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0)
+  const ranked=directions.map(d=>({d,score:similarity(request,vectors.shift())})).sort((a,b)=>b.score-a.score)
+  const uncertain=!mood||ranked[0].score<.79||ranked[0].score-ranked[1].score<.006
+  const [style,basePace,tone,transition]=uncertain?['Нейтральная подача',5,'plain','cut']:ranked[0].d
+  const pace=g.slow?7:g.pace||basePace
+  if(uncertain)g.warnings.push('Стиль неоднозначен. Предложен нейтральный вариант.')
+  lines.push(style+' · ориентир смены плана '+pace+' с')
+  if(mood)lines.push('Смысловой ориентир E5, без гарантии выполнения всех условий — '+mood)
+  if(g.limits.length)lines.push([...new Set(g.limits)].join(' · '))
+  const [target,idea,...rest]=vectors
+  units.forEach((u,i)=>{
+    u.vector=rest[names.length+i]
+    u.score=.7*similarity(u.vector,target)+.3*similarity(u.vector,idea)
+  })
+  const output=[]
+  let offset=0
+  const append=p=>{output.push(p);offset+=runtime(p)}
+  const stamp=t=>t.toFixed(2)+' с'
+  for(const [index,source] of clips.entries()){
+    if(!group.includes(source)){append(source);continue}
+    const {c,phrases,gaps}=rows.shift()
+    const rate=c.rate||1
+    const key=[...phrases].sort((a,b)=>b.score-a.score)[0]
+    if(!key)g.warnings.push('№'+(index+1)+' · нет речи с метками. Только оформление.')
+    if(cmd.tone){c.tone=cmd.tone;delete c.grade}
+    if(g.plain||(!ref&&!cmd.tone&&!$('tone').value)){
+      c.tone=g.plain?'plain':tone
+      delete c.grade
+    }
+    c.transition=g.soft?'fade':g.noFade?'cut':cmd.transition||$('transition').value||transition
+    c.rhythm=[]
+    let start=c.start
+    const render=end=>{
+      if(end<=start)return
+      const local=phrases.filter(u=>u.start>=start&&u.start<end)
+      const accent=key&&local.includes(key)
+      const move=g.still?'still':cmd.move||$('move').value||(accent?'in':'still')
+      const words=c.words?.filter(w=>inside({start,end},w)).map(w=>accent&&key.words.includes(w)?{...w,key:true}:w)
+      const p={...c,start,end,words,move}
+      for(const u of local){
+        u.at=offset+(u.start-start)/rate
+        u.until=offset+(u.end-start)/rate
+      }
+      const from=offset
+      append(p)
+      const color=p.grade?'цвет референса':({mono:'ч/б',plain:'исходный цвет',rich:'насыщенный цвет',bright:'светлее'})[p.tone]
+      lines.push(stamp(from)+' – '+stamp(offset)+' · №'+(index+1)+' ('+stamp(start)+' – '+stamp(end)+') · '+
+        [move==='in'?'приближение':move==='out'?'отдаление':'статика',color,p.transition==='fade'?'через чёрный':'стык',rate!==1&&'×'+rate].filter(Boolean).join(' · '))
+      if(local.length&&styleOf(p).visible)lines.push('Субтитры '+stamp(local[0].at)+' – '+stamp(local.at(-1).until))
+      if(accent)lines.push('Акцент по смыслу '+stamp(key.at)+' · «'+key.text+'»')
+      if(p.heading&&p.heading.at>=start&&p.heading.at<end)lines.push('Заголовок '+stamp(from+(p.heading.at-start)/rate)+' · '+p.heading.text)
+      start=end
+    }
+    const events=[...gaps,...phrases].sort((a,b)=>a.start-b.start)
+    for(const u of events){
+      if(!u.words){
+        render(u.start)
+        lines.push('Убрать тишину исходника '+stamp(u.start)+' – '+stamp(u.end))
+        start=u.end
+        continue
+      }
+      const elapsed=(u.start-start)/rate
+      if(g.continuous||elapsed<1.2||(c.end-u.start)/rate<1)continue
+      const beat=!g.noMusic&&extra.hits?.some(t=>Math.abs(t-offset-elapsed)<.18)
+      if(elapsed>=pace||((u===key||beat)&&elapsed>=pace*.5))render(u.start)
+    }
+    render(c.end)
+  }
+  if(track.music)lines.push('Музыка с начала · '+Math.round(track.volume*100)+'%')
+  if(track.sfx)lines.push('Звуковой эффект · '+stamp(track.hit))
+  names.forEach((name,i)=>{
+    const roll=extra.rolls[i]
+    const matches=units.map(u=>({u,score:similarity(rest[i],u.vector)})).sort((a,b)=>b.score-a.score)
+    const match=matches.find(({u,score})=>score>=.83&&/[а-яёa-z]{3}/i.test(name)&&
+      !track.rolls.some(r=>r.start<u.at+roll.len&&r.start+r.len>u.at))
+    if(!match)return g.warnings.push('Нет уверенного места по имени файла — '+roll.file.name)
+    const start=match.u.at,len=Math.min(roll.len,offset-start)
+    track.rolls.push({...roll,start,len})
+    lines.push('Вставка '+stamp(start)+' – '+stamp(start+len)+' · '+roll.file.name+' → «'+match.u.text+'»')
+  })
+  return {label:lines.join('\n'),checked:true,change:()=>{},proposal:{output,track,focus:clips.indexOf(group[0])}}
+}
+$('mode').addEventListener('change',()=>{
+  const creative=$('mode').value==='creative'
+  $('creativeHint').hidden=!creative
+  $('automatic').disabled=creative
+})

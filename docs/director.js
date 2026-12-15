@@ -128,7 +128,10 @@ async function directPlan(){
   lock(true)
   const isActive=()=>jobAI===id
   const group=$('allClips').checked?[...clips]:[current]
-  const cmd=interpret($('rules').value+'\n'+$('brief').value)
+  const creative=$('mode').value==='creative'
+  const brief=$('rules').value+'\n'+$('brief').value
+  const guide=creative?creativeGuide(brief):null
+  const cmd=interpret(guide?.positive??brief)
   cmd.explanation=[]
   const topic=$('topic').value.trim(),headline=cmd.headline||$('headline').value.trim()
   const ref=$('match').checked?reference:null,profile=profiles.get($('clients').value)
@@ -136,6 +139,12 @@ async function directPlan(){
   const items=[]
   try{
     $('phase').textContent='Разбираю задание…'
+    if(creative){
+      cmd.visible??=true
+      if(guide.noText){cmd.visible=false;cmd.keys=[]}
+      if(guide.keepPauses)delete cmd.min
+      if(cmd.repeat||cmd.fill)guide.warnings.push('Проверьте повторы и слова-паразиты отдельно в быстром режиме.')
+    }
     try{await resolveBrief(cmd)}catch{cmd.unknown.push('Модель недоступна, использованы команды')}
     if(!isActive())return
     if(!topic)releaseLanguage()
@@ -149,7 +158,7 @@ async function directPlan(){
     let placed=false
     for(const [i,c] of group.entries()){
       const local={...cmd,unknown:[]}
-      const fresh=!c.words?.length&&(cmd.visible||cmd.keys||cmd.repeat||cmd.fill||(topic&&headline&&!placed))
+      const fresh=!c.words?.length&&(creative||cmd.visible||cmd.keys||cmd.repeat||cmd.fill||(topic&&headline&&!placed))
       let words=c.words||[],quiet=[],recognized=false
       if(fresh||cmd.min){
         $('phase').textContent='Звук · фрагмент '+(i+1)+' из '+group.length
@@ -187,6 +196,15 @@ async function directPlan(){
       }
     }
     if(headline&&!placed)cmd.unknown.push('Место для заголовка не найдено')
+    if(creative){
+      asr?.terminate()
+      asr=null
+      const proposal=await creativePlan({group,guide,cmd,items,extra,topic,ref})
+      if(!isActive())return
+      review(current,[proposal])
+      note([...new Set([...guide.warnings,...cmd.unknown.filter(s=>!guide.positive.includes(s))]),'Проверьте таймкоды готового ролика. Применяется весь план сразу.'].join('\n'))
+      return
+    }
     if(extra.rolls.some(r=>r.start>=total()))cmd.unknown.push('Проверьте момент вставки за пределами текущего ролика')
     if(extra.sfx&&extra.hit>=total())cmd.unknown.push('Проверьте момент звукового эффекта')
     if(extra.music||extra.sfx||extra.rolls.length||backing.music||backing.sfx||backing.rolls?.length){
@@ -231,6 +249,7 @@ function applyDirector(){
   const chosen=planItems.filter(a=>a.input.checked)
   if(!chosen.length)return note('Отметьте изменения в плане.')
   const track=chosen.find(a=>a.global)?.global||backing
+  if(chosen[0].proposal)return commitDirector(chosen[0].proposal)
   const output=[]
   let focus
   for(const source of clips){
@@ -254,6 +273,9 @@ function applyDirector(){
     focus??=output.length
     output.push(...rhythmParts(parts,track,total(output)))
   }
+  commitDirector({output,track,focus})
+}
+function commitDirector({output,track,focus}){
   checkpoint();invalidate()
   backing={...track,hits:null}
   clips.splice(0,clips.length,...output)
