@@ -1,4 +1,4 @@
-const defaults={visible:true,font:'sans-serif',size:80,ink:'#ffffff',accent:'#81f4c6',outline:'#000000',stroke:9,position:68}
+const defaults={visible:true,textMotion:'fade',motionSpeed:1,motionPower:85,font:'sans-serif',size:80,ink:'#ffffff',accent:'#81f4c6',outline:'#000000',stroke:9,position:68}
 const historyStack=[]
 let jobAI,planItems=[],bound,asr
 const note=s=>$('notice').textContent=s
@@ -97,7 +97,12 @@ for(const [id,value] of Object.entries(defaults)){
     input.dirty=true
     invalidate()
     closePlan()
-    current.style={...current.style,[id]:id==='visible'?input.checked:typeof value==='number'?+input.value:input.value}
+    const group=$('allClips').checked?clips:[current]
+    for(const clip of group){
+      clip.style={...clip.style,[id]:id==='visible'?input.checked:typeof value==='number'?+input.value:input.value}
+      if(id==='textMotion')clip.captions={...clip.captions,animated:input.value!=='static',highlight:true}
+      if(id==='ink'||id==='accent')clip.style[id+'Chosen']=true
+    }
     draw()
   }
   input.onchange=()=>{input.dirty=false;input.value=styleOf(current)[id]}
@@ -114,32 +119,62 @@ function listen(c,from,to){
   }
   return button
 }
-function paintGroup(g,c,w,s,t,y){
-  const words=c.words
-  const index=words.indexOf(w)
-  let start=index
-  const boundary=i=>i===0||/[.!?…]$/.test(words[i-1].text)||words[i].start-words[i-1].end>.28
-  while(!boundary(start))start--
-  start+=Math.floor((index-start)/3)*3
-  let end=start+1
-  while(end<words.length&&end<start+3&&!boundary(end))end++
-  const line=words.slice(start,end)
+// Preview and export both sample the same timed cue in output seconds.
+function cuesFor(c,s){
+  const cues=[],rate=c.rate||1
+  const words=(c.words||[]).filter(w=>inside(c,w)&&w.text.trim())
+  const mode=c.bans?.staticText?'static':s.textMotion
+  for(const w of words){
+    const start=(Math.max(w.start,c.start)-c.start)/rate,end=(Math.min(w.end,c.end)-c.start)/rate
+    const prev=cues.at(-1)
+    if(!prev||prev.tokens.length>=3||start-prev.end>.28||/[.!?…]$/.test(prev.tokens.at(-1).w.text)){
+      cues.push({start,end,mode,tokens:[]})
+    }
+    const cue=cues.at(-1)
+    cue.tokens.push({w,start,end})
+    cue.end=end
+  }
+  return cues
+}
+function textFrame(cue,t,s){
+  const {start,end,mode,tokens}=cue
+  if(t<start||t>=end)return null
+  let i=tokens.findLastIndex(x=>x.start<=t)
+  const active=tokens[i]
+  const group=mode==='fade'||mode==='groups'
+  const elapsed=t-(group?start:active.start)
+  const duration=Math.min(group?end-start:active.end-active.start,.32/s.motionSpeed)
+  const u=clamp(elapsed/Math.max(.001,duration),0,1)
+  const strength=s.motionPower/100
+  const ease=u*u*(3-2*u)
+  const rising=(1-ease)*strength
+  const pulse=mode==='pulse'?Math.sin(Math.PI*u)*strength:0
+  const lit=mode==='highlight'&&t<active.end
+  return {i,lit,pulse,rising,mode,key:[group||mode==='static'?0:i,lit,mode==='static'?0:Math.round(1000*(mode==='pulse'?pulse:rising))].join('/')}
+}
+function renderCue(g,c,cue,state,s,y){
+  const {mode,i,lit,rising,pulse}=state
+  const line=cue.tokens.map(t=>t.w)
+  const highlight=!c.bans?.noAccent&&c.captions?.highlight!==false
+  const show=mode==='words'?i+1:line.length
+  const display=w=>s.preset==='dynamic'?w.text.toUpperCase():w.text
   g.save()
   g.font=(s.preset==='premium'?'italic 600 ':s.preset==='minimal'?'500 ':'700 ')+s.size+'px '+s.font
+  const widths=line.map(w=>g.measureText(display(w)).width)
   const gap=g.measureText(' ').width
-  const display=word=>s.preset==='dynamic'?word.text.toUpperCase():word.text
-  const widths=line.map(v=>g.measureText(display(v)).width)
-  const width=widths.reduce((sum,v)=>sum+v,0)+gap*(line.length-1)
-  const scale=Math.min(1,920/Math.max(width,1))
-  g.translate(540,y)
-  g.scale(scale,scale)
-  g.textAlign='left'
+  const width=widths.reduce((a,b)=>a+b,0)+gap*(line.length-1)
+  const scale=Math.min(mode==='pulse'?0.93:1,915/Math.max(width,1))
+  g.translate(540,y+(mode==='groups'?38*rising:0))
+  if(mode==='fade'||mode==='groups')g.globalAlpha=1-.92*rising
+  const size=scale*(mode==='groups'?1-.24*rising:1)
+  g.scale(size,size)
+  g.textAlign='center'
   g.textBaseline='middle'
   g.lineJoin='round'
   g.strokeStyle=s.outline
   g.lineWidth=s.stroke
   g.shadowColor='rgba(0,0,0,.65)'
-  g.shadowBlur=9
+  g.shadowBlur=8
   g.shadowOffsetY=3
   function pill(left,w,fill,pad){
     g.save()
@@ -151,65 +186,63 @@ function paintGroup(g,c,w,s,t,y){
     g.fill()
     g.restore()
   }
-  if(s.preset==='expert')pill(-width/2,width,'#0e192ee8',32)
-  if(s.preset==='podcast')pill(-width/2,width,'#120f21de',24)
-  let x=-width/2
-  for(const [i,word] of line.entries()){
-    const active=word===w&&c.captions.highlight
-    const dy=active&&c.captions.animated?Math.max(0,4-60*t):0
-    if(active&&s.preset==='podcast')pill(x,widths[i],'#713eca',gap*.45)
-    g.fillStyle=active?s.accent:s.ink
-    if(active&&word.key)g.shadowBlur=13
-    else g.shadowBlur=9
-    if(s.stroke)g.strokeText(display(word),x,dy)
-    g.fillText(display(word),x,dy)
-    x+=widths[i]+gap
+  if(s.preset==='expert'||s.preset==='podcast'){
+    const visible=widths.slice(0,show).reduce((a,b)=>a+b,0)+gap*(show-1)
+    pill(-width/2,visible,s.preset==='expert'?'#0e192ee8':'#120f21de',24)
   }
-  g.restore()
-}
-function paintWord(g,w,s,t,y,c){
-  if(c.captions)return paintGroup(g,c,w,s,t,y)
-  if(!w.text)return
-  g.save()
-  g.font='bold '+s.size+'px '+s.font
-  g.textAlign='center'
-  g.textBaseline='middle'
-  g.lineJoin='round'
-  g.lineWidth=s.stroke
-  g.strokeStyle=s.outline
-  g.fillStyle=w.key?s.accent:s.ink
-  const step=Math.max(0,2-Math.floor((t+.0001)*30))
-  g.globalAlpha=1-step*.29
-  y+=step*8
-  if(s.stroke)g.strokeText(w.text,540,y,980)
-  g.fillText(w.text,540,y,980)
+  let x=-width/2
+  for(let j=0;j<show;j++){
+    const w=line[j],active=j===i,emphasis=highlight&&active&&lit
+    if(emphasis&&s.preset==='podcast')pill(x,widths[j],'#713eca',gap*.45)
+    g.save()
+    g.translate(x+widths[j]/2,0)
+    if(active&&mode==='words')g.globalAlpha=1-.8*rising
+    if(active&&pulse){
+      const grow=1+Math.min(.23,gap*1.7/Math.max(widths[j],1))*pulse
+      g.scale(grow,1+.23*pulse)
+    }
+    g.fillStyle=highlight&&(w.key||emphasis)?s.accent:s.ink
+    if(emphasis){
+      g.shadowColor=s.accent
+      g.shadowBlur=4+18*s.motionPower/100
+      g.translate(0,-8*s.motionPower/100*(1-rising))
+    }
+    if(s.stroke)g.strokeText(display(w),0,0)
+    g.fillText(display(w),0,0)
+    g.restore()
+    x+=widths[j]+gap
+  }
   g.restore()
 }
 function previewWord(c,t){
   if(!c.words)return
-  const s=styleOf(c),w=c.words.find(w=>t>=w.start&&t<w.end)
-  if(s.visible&&w)paintWord(ctx,w,s,(t-w.start)/(c.rate||1),Math.round(s.position*19.2),c)
+  const s=styleOf(c),at=(t-c.start)/(c.rate||1)
+  if(!s.visible)return
+  const cue=cuesFor(c,s).find(q=>q.start<=at&&q.end>at)
+  if(cue)renderCue(ctx,c,cue,textFrame(cue,at,s),s,Math.round(s.position*19.2))
 }
-// The PNG sequence uses the concat demuxer's 30 Hz time base.
-async function sequence(c,job){
-  const s=styleOf(c),events=new Map()
+async function sequence(c,job,offset){
+  const s=styleOf(c)
   if(!s.visible||!c.words?.length)return {}
-  const at=t=>Math.round(Math.max(0,t-c.start)*30/(c.rate||1))
-  events.set(0,null)
-  for(const w of c.words.filter(w=>inside(c,w)&&w.text)){
-    const start=at(w.start),end=Math.max(start+1,at(w.end))
-    for(let i=start;i<Math.min(start+3,end);i++)events.set(i,w)
-    events.set(end,null)
-  }
+  const cues=cuesFor(c,s)
+  if(!cues.length)return {}
   const frames=[],canvas=document.createElement('canvas')
   canvas.width=1080
   canvas.height=224
   const g=canvas.getContext('2d')
-  for(const [index,w] of [...events].sort((a,b)=>a[0]-b[0])){
+  const first=Math.round(offset*30),count=Math.round((offset+runtime(c))*30)-first
+  let index=0,last=null
+  for(let n=0;n<count;n++){
     if(worker!==job)return {}
+    const at=Math.max(0,(n+first)/30-offset)+1e-7
+    while(index<cues.length&&cues[index].end<=at)index++
+    const cue=cues[index],state=cue&&textFrame(cue,at,s)
+    const key=state?index+'-'+state.key:'blank'
+    if(key===last)continue
+    last=key
     g.clearRect(0,0,1080,224)
-    if(w)paintWord(g,w,s,(index-at(w.start))/30,112,c)
-    frames.push({index,png:await new Promise(resolve=>canvas.toBlob(resolve))})
+    if(state)renderCue(g,c,cue,state,s,112)
+    frames.push({index:n,png:await new Promise(resolve=>canvas.toBlob(resolve))})
   }
   return {frames,top:Math.round(s.position*19.2)-112}
 }
@@ -456,3 +489,14 @@ async function analyze(cmd,direct=false){
 $('transcribe').onclick=()=>analyze({},true)
 
 $('silence').onclick=()=>analyze({min:+$('threshold').value})
+
+$('watchText').onclick=()=>{
+  const w=current.words?.find(w=>inside(current,w)&&w.text)
+  if(!w)return note('Сначала распознайте речь в этом фрагменте.')
+  if(!styleOf(current).visible)return note('Включите показ слов.')
+  stop()
+  current.v.currentTime=Math.max(current.start,w.start-.15)
+  stop.until=Math.min(current.end,current.v.currentTime+5)
+  $('screen').scrollIntoView({block:'center'})
+  play()
+}

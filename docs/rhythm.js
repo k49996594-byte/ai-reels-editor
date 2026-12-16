@@ -70,3 +70,74 @@ function frameShot(p,i,count,accent,measured,explicit,g){
   if(p.travel<=.001)p.move='still'
   return explicit?'выбранное движение':measured?'движение в образце':accent?'акцент на ключевой мысли':i%4===2?'укрупнение для смены плана':move==='out'?'возврат к общему плану':push?'плавный акцент':'общий план'
 }
+
+// Keep measured lengths intact in the report. Only the repeatable pattern is filtered.
+function referencePattern(lengths,verbatim=false){
+  const values=lengths.filter(n=>Number.isFinite(n)&&n>0)
+  if(verbatim||values.length<2)return {lens:values,ignored:[]}
+  const sorted=[...values].sort((a,b)=>a-b)
+  const median=sorted[Math.floor((sorted.length-1)/2)]
+  const low=Math.min(1,median/4)
+  const high=Math.max(9,median*3)
+  const sparse=values.length===2&&sorted[1]>high
+  const use=t=>t>=low&&t<=high
+  let lens=values.filter(use)
+  // Two observations do not establish a distribution. Never loop a flash alone.
+  if(sparse&&median<1)lens=[5]
+  return {lens,ignored:values.filter(t=>!lens.includes(t)),sparse}
+}
+function patternNote(pattern){
+  if(!pattern.ignored.length)return ''
+  return (pattern.sparse?'Мало наблюдений. ':'')+'Вне повторяемого ритма · '+pattern.ignored.join(' / ')+' с. Ориентир '+round2(avg(pattern.lens))+' с. Для точного повтора включите «Сохранять длинные планы».'
+}
+
+// One continuous scale curve per run. Jumps are allowed only for the jump operation.
+function connectShots(parts,base,explicit,guide={}){
+  if(!parts.length)return
+  const limit=3/base
+  let last=parts[0].move==='out'?Math.min(limit,1.16):1
+  const direction=explicit==='in'||explicit==='out'
+  const length=total(parts)
+  let time=0
+  for(const [i,p] of parts.entries()){
+    delete p.curve
+    if(guide.still||p.move==='still'&&explicit==='still'){
+      p.zoom=guide.still?1:base
+      p.move='still'
+      continue
+    }
+    let from=last,to=from
+    const step=clamp(p.travel??.14,.055,.16)
+    if(p.move==='jump'&&!guide.soft){
+      if(parts.length===1)to=Math.min(limit,1.16)
+      else from=to=i%2?Math.min(limit,1.16):1
+    }else if(direction){
+      const scaleAt=t=>1+Math.min(limit-1,.2)*(explicit==='in'?t:1-t)
+      from=scaleAt(time/length)
+      to=scaleAt((time+runtime(p))/length)
+      p.move=explicit
+    }else if(p.move==='in'||p.move==='out'){
+      const sign=p.move==='in'?1:-1
+      to=clamp(from+sign*step,1,Math.min(limit,1.24))
+      if(Math.abs(to-from)<.035)to=clamp(from-sign*step,1,Math.min(limit,1.24))
+      p.move=to===from?'still':to>from?'in':'out'
+    }
+    p.curve={from,to,base}
+    p.zoom=round2(base*Math.min(from,to))
+    last=to
+    time+=runtime(p)
+  }
+}
+function cameraCurve(c){
+  if(c.curve)return c.curve
+  const high=1+Math.min(3/c.zoom-1,c.travel??.16)
+  return {base:c.zoom,from:c.move==='out'?high:1,to:c.move==='in'||c.move==='jump'?high:1}
+}
+function cameraScale(c,t){
+  const {from,to,lo=0,hi=1}=cameraCurve(c)
+  const f=lo+(hi-lo)*clamp((t-c.start)/duration(c),0,1)
+  return from+(to-from)*(c.move==='jump'?Number(f>=.5):f*f*(3-2*f))
+}
+function motionName(p){
+  return ({jump:'резкая смена крупности',in:'плавное приближение',out:'плавное отдаление'})[p.move]||'статика'
+}

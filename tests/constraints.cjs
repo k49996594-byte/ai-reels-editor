@@ -25,5 +25,22 @@ for(let n=5;n<500;n+=5){
   assert(Math.abs(cuts.length+1-end/rate/5.84)<2)
  }
 }
+for(const [input,expected] of [
+ [[35,5.84],[5.84]],[[5.84,35],[5.84]],[[12,14,11],[12,14,11]],
+ [[2,2.5,25,.1,3],[2,2.5,3]],[[.2,40],[5]],[[22],[22]]
+]){
+ assert.deepStrictEqual(referencePattern(input).lens,expected)
+ assert.deepStrictEqual(referencePattern(input,true).lens,input)
+}
+const duration=c=>c.end-c.start
+for(const move of ['in','out','jump']){
+ const c={start:0,end:10,zoom:1,move}
+ const curve=cameraCurve(c)
+ for(let i=0;i<=100;i++){
+   const t=i/10
+   const part=t<3?{...c,end:3,curve:{...curve,hi:.3}}:{...c,start:3,curve:{...curve,lo:.3}}
+   assert(Math.abs(cameraScale(c,t)-cameraScale(part,t))<1e-8)
+ }
+}
 console.log('60 conflicts, 396 rhythm checks OK')
 `,box)

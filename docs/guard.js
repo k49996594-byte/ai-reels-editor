@@ -15,7 +15,7 @@ function allowedAudio(track,b){
 }
 function guardPart(p,b){
   if(!canFade(b))p.fade=false
-  if(b.still)p.move='still'
+  if(b.still||b.soft&&p.move==='jump'){p.move='still';p.curve=null}
   if(b.natural||b.plain)p.grade=null
   if(b.noRoll)p.rolls=[]
   if(b.noTitle)p.heading=null

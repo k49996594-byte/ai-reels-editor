@@ -14,7 +14,7 @@ function invalidate(){
 }
 function crop(c,dimensions=c.v){
   const {videoWidth:w,videoHeight:h}=dimensions
-  const k=Math.min(w/1080,h/1920)/c.zoom
+  const k=Math.min(w/1080,h/1920)/(c.curve?.base??c.zoom)
   const even=n=>2*Math.floor(n/2)
   const a=even(1080*k),b=even(1920*k)
   return [even((w-a)*c.x/100),even((h-b)*c.y/100),a,b]
@@ -229,6 +229,7 @@ for(const id of fields)$(id)[['start','end'].includes(id)?'onchange':'oninput']=
   invalidate()
   if(!$(id).dirty)checkpoint()
   $(id).dirty=true
+  if(id==='zoom'){delete c.curve;delete c.travel}
   c[id]=value
   if(id==='start'||id==='end'){
     c.v.currentTime=id==='start'?value:value-.04
@@ -251,7 +252,14 @@ $('split').onclick=()=>{
   const c=current,t=+c.v.currentTime.toFixed(2)
   if(t-c.start<.09999||c.end-t<.09999)return message('Передвиньте ползунок минимум на 0,1 с от края фрагмента.')
   checkpoint()
-  const right={...c,start:t}
+  let rightCurve
+  if(c.move&&c.move!=='still'){
+    const curve=cameraCurve(c)
+    const middle=(curve.lo??0)+((curve.hi??1)-(curve.lo??0))*(t-c.start)/duration(c)
+    c.curve={...curve,hi:middle}
+    rightCurve={...curve,lo:middle}
+  }
+  const right={...c,start:t,curve:rightCurve??c.curve}
   c.end=t
   clips.splice(clips.indexOf(c)+1,0,right)
   invalidate()
@@ -264,6 +272,17 @@ function tick(){
   if(c.v.ended||c.v.currentTime>=c.end){
     const next=clips[clips.indexOf(c)+1]
     if(!next)return stop()
+    if(next.v===c.v&&Math.abs(next.start-c.end)<1e-7&&!c.v.ended){
+      // Preserve the media clock through a visual cut. Never seek backwards.
+      current=next
+      next.v.playbackRate=next.rate||1
+      syncAI()
+      list()
+      for(const id of fields)$(id).value=next[id]
+      draw()
+      stop.timer=requestAnimationFrame(tick)
+      return
+    }
     select(next)
     return play()
   }
@@ -298,7 +317,7 @@ $('save').onclick=async()=>{
   message('Подготовка экспорта… Оставьте вкладку открытой.')
   const fail=()=>finish('Ошибка экспорта. Попробуйте короткое видео MP4 и проверьте доступную память.')
   try{
-    const job=worker=new Worker('export.js?v=15')
+    const job=worker=new Worker('export.js?v=16')
     job.onerror=fail
     job.onmessage=({data})=>{
       if(data.error)return fail()
@@ -309,7 +328,7 @@ $('save').onclick=async()=>{
       finish('Готово! Проверьте ролик и скачайте его.')
       $('result').scrollIntoView()
     }
-    const parts=[]
+    const parts=[],sourceIds=new Map()
     const limits=limitsOf(liveGuide())
     for(const source of clips){
       const c={...source,bans:limitsOf(source.bans,limits)}
@@ -320,11 +339,13 @@ $('save').onclick=async()=>{
       title(layer.getContext('2d'),c.caption)
       const png=await new Promise(resolve=>layer.toBlob(resolve))
       if(job!==worker)return
-      const subtitles=await sequence(c,job)
+      const offset=parts.reduce((s,p)=>s+p.len,0)
+      const subtitles=await sequence(c,job,offset)
       if(job!==worker)return
-      const overlay=await overlayData(c,parts.reduce((s,p)=>s+p.len,0))
+      const overlay=await overlayData(c,offset)
       if(job!==worker)return
-      parts.push({...overlay,...subtitles,smooth:c.smooth,file:c.original||c.file,start:c.start,len:runtime(c),crop:crop(c,c.sourceSize),png})
+      if(!sourceIds.has(c.v))sourceIds.set(c.v,sourceIds.size)
+      parts.push({sourceId:sourceIds.get(c.v),end:c.end,...overlay,...subtitles,smooth:c.smooth,file:c.original||c.file,start:c.start,len:runtime(c),crop:crop(c,c.sourceSize),png})
     }
     job.postMessage({parts,backing:allowedAudio(backing,limits),limits})
   }catch{fail()}

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:,"><title>Кадр • Монтаж Reels</title>
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 <header><strong><i>▶</i> Кадр</strong><a class="jump" href="#assistant">✦ ИИ-монтажёр</a><small>● &nbsp; Обработка на устройстве</small><button id="save" disabled>↓ &nbsp; Экспорт MP4</button></header>
 <main>
 <details id="local"><summary>Мои проекты · сохранить или открыть</summary>
@@ -45,6 +45,7 @@
 <button id="scan">Анализировать</button> <button id="halt" hidden>Остановить</button>
 <p id="report" role="status">До 60 секунд, 5 кадров в секунду. Оцениваем смену планов, движение камеры, цвет, надписи, вставки и звуковые пики.</p>
 <label><input id="match" type="checkbox" disabled> Учитывать стиль референса и ритм. Для совмещения с ТЗ выберите «Свободное ТЗ · E5»</label>
+<label><input type="checkbox" id="keepLong"> Сохранять длинные планы референса</label>
 </div>
 <div><h3>Вставки и звук</h3>
 <label>Фото и видео B-roll<input id="roll" type="file" multiple accept="image/*,video/*"></label>
@@ -65,7 +66,7 @@
 </div></div>
 <details open><summary>Камера, цвет и заголовок</summary>
 <div class="columns">
-<div><label>Движение камеры<select id="move"><option value="">Без изменений</option><option value="in">Приближение</option><option value="out">Отдаление</option><option value="still">Статично</option></select></label>
+<div><label>Движение камеры<select id="move"><option value="">Без изменений</option><option value="in">Плавное приближение</option><option value="out">Плавное отдаление</option><option value="jump">Резкая смена крупности</option><option value="still">Статично</option></select></label>
 <label>Склейка<select id="transition"><option value="">Без изменений</option><option value="fade">Плавно через чёрный</option><option value="cut">Резкая</option></select></label></div>
 <div><label>Скорость<select id="rate"><option value="">Без изменений</option><option>0.5</option><option>0.75</option><option>1</option><option>1.25</option><option>1.5</option><option>2</option></select></label>
 <label>Цвет<select id="tone"><option value="">Без изменений</option><option value="bright">Светлее</option><option value="rich">Насыщенный</option><option value="mono">Чёрно-белый</option><option value="plain">Исходный</option></select></label></div>
@@ -103,10 +104,17 @@
 <button id="silence">Найти паузы</button>
 </div>
 <div><h3>02 &nbsp; Автосубтитры</h3>
+<label>Анимация<select id="textMotion">
+<option value="fade">Плавное появление</option><option value="words">Слова по очереди</option>
+<option value="highlight">Подсветка текущего слова</option><option value="pulse">Мягкое увеличение слова</option>
+<option value="groups">Динамичные группы</option><option value="static">Без анимации</option></select></label>
+<label>Скорость<input id="motionSpeed" type="range" min=".5" max="2" step=".1" value="1"></label>
+<label>Интенсивность<input id="motionPower" type="range" min="10" max="100" value="85"></label>
+<button id="watchText">▶ Проверить на видео</button>
 <label><input type="checkbox" id="visible" checked> Показывать слова</label>
 <div class="row"><label>Шрифт<select id="font"><option value="sans-serif">Гротеск</option><option value="serif">С засечками</option><option value="monospace">Моно</option></select></label>
 <label>Размер, пикс.<input type="number" id="size" value="80" min="32" max="112"></label></div>
-<div class="row"><label>Текст<input id="ink" type="color" value="#ffffff"></label><label>Акцент<input id="accent" type="color" value="#81f4c6"></label><label>Обводка<input id="outline" type="color" value="#000000"></label></div>
+<div class="row"><label>Текст<input id="ink" type="color" value="#ffffff"></label><label>Выделение<input id="accent" type="color" value="#81f4c6"></label><label>Обводка<input id="outline" type="color" value="#000000"></label></div>
 <label>Толщина обводки<input type="range" min="0" max="20" value="9" id="stroke"></label>
 <label>Положение по высоте<input id="position" type="range" min="8" max="92" value="68"></label>
 </div>
@@ -145,4 +153,4 @@
 <footer>MP4 &nbsp; / &nbsp; 1080 × 1920 &nbsp; / &nbsp; 30 кадров/с<p>Сохраните изменения перед закрытием вкладки.</p><a class="license" href="GPL-2.txt">FFmpeg.wasm · GPL 2+</a></footer>
 <div role="status" id="status"></div><button id="cancel" hidden>Отменить экспорт</button>
 <div id="result" hidden><video controls playsinline></video><a download="reel.mp4">Скачать MP4</a></div>
-</main><script src="guard.js?v=15"></script><script src="rhythm.js?v=15"></script><script src="app.js?v=15"></script><script src="ai.js?v=15"></script><script src="reference.js?v=15"></script><script src="studio.js?v=15"></script><script src="director.js?v=15"></script><script src="creative.js?v=15"></script><script src="moments.js?v=15"></script><script src="proof.js?v=15"></script><script src="presets.js?v=15"></script><script src="projects.js?v=15"></script></html>
+</main><script src="guard.js?v=16"></script><script src="rhythm.js?v=16"></script><script src="app.js?v=16"></script><script src="ai.js?v=16"></script><script src="reference.js?v=16"></script><script src="studio.js?v=16"></script><script src="director.js?v=16"></script><script src="creative.js?v=16"></script><script src="moments.js?v=16"></script><script src="proof.js?v=16"></script><script src="presets.js?v=16"></script><script src="projects.js?v=16"></script></html>

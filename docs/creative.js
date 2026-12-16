@@ -116,7 +116,7 @@ async function creativePlan({group,guide:g,cmd,items,extra,topic,ref}){
   for(const source of group){
     const c={...source},ops=items.filter(a=>a.owner===source&&a.checked)
     ops.forEach(a=>a.change?.(c))
-    c.style={size:68,stroke:5,position:70,outline:'#111318',accent:'#99f4dc',...c.style,...g.caption}
+    c.style={size:68,stroke:5,position:70,outline:'#111318',ink:'#ffffff',...c.style,...g.caption}
     c.captions=c.style.preset?presetSettings(c.style):{animated:!g.staticText,highlight:!g.noAccent}
     if(g.normalRate)c.rate=1
     if(g.noText)c.style={...c.style,visible:false}
@@ -152,6 +152,7 @@ async function creativePlan({group,guide:g,cmd,items,extra,topic,ref}){
   const rhythm=!g.slow&&!g.pace&&ref?.lens.length?ref.lens:null
   const singleTake=ref?!ref.lens.length&&!g.pace&&!g.slow:uncertain&&!g.pace&&!extra.hits&&!g.slow
   const pace=g.slow?7:g.pace||(rhythm?round2(avg(rhythm)):basePace)
+  if(g.explanation)lines.push(g.explanation)
   if(ref){
     lines.push('Референс · '+(rhythm?'длины планов '+rhythm.join(' / ')+' с с привязкой к фразам':singleTake?'без новых склеек':'темп по ТЗ или стилю'))
     if(ref.audio.period&&!g.noMusic)lines.push('Пульс референса ≈ '+Math.round(60/ref.audio.period)+' уд/мин · ориентир для границ фраз')
@@ -174,8 +175,8 @@ async function creativePlan({group,guide:g,cmd,items,extra,topic,ref}){
     if(!group.includes(source)){append(source);continue}
     const {c,phrases,gaps}=rows.shift()
     if(uncertain&&!ref&&!c.style?.preset){
-      c.captions={animated:false,highlight:false}
-      c.style={...c.style,ink:'#ffffff',outline:'#111318',stroke:5,...g.caption}
+      c.captions={animated:!g.staticText,highlight:c.style.textMotion==='highlight'&&!g.noAccent}
+      c.style={ink:'#ffffff',outline:'#111318',stroke:5,...c.style,...g.caption}
     }
     enforceGuide(c,g)
     const rate=c.rate||1
@@ -189,7 +190,8 @@ async function creativePlan({group,guide:g,cmd,items,extra,topic,ref}){
     c.transition=g.soft||g.noFade||g.plain?'cut':cmd.transition||$('transition').value||'cut'
     if(c.grade)lines.push('Мягкая коррекция · яркость +'+Math.round(c.grade.light*100)+'% · контраст ×'+round2(c.grade.contrast)+' · насыщенность ×'+round2(c.grade.sat))
     const sub=styleOf(c)
-    if(phrases.length&&sub.visible)lines.push('Текст по группам · '+sub.size+' пикс. · '+sub.position+'% сверху · '+sub.ink+' · обводка '+sub.stroke+' пикс.'+(!c.captions.highlight?'':' · подсветка '+sub.accent))
+    if(phrases.length&&sub.visible)lines.push(($('textMotion').querySelector('option[value='+sub.textMotion+']')?.textContent||'Текст')+' · '+sub.size+' пикс. · '+sub.position+'% сверху · '+sub.ink+' · обводка '+sub.stroke+' пикс.'+(!c.captions.highlight?'':' · подсветка '+sub.accent))
+    const firstShot=output.length,shotLines=[]
     let shot=0
     c.rhythm=[]
     let start=c.start
@@ -209,8 +211,9 @@ async function creativePlan({group,guide:g,cmd,items,extra,topic,ref}){
       const from=offset
       append(p)
       const color=p.grade?'цвет референса':({mono:'ч/б',plain:'исходный цвет',rich:'насыщенный цвет',bright:'светлее'})[p.tone]
+      shotLines.push(lines.length)
       lines.push(stamp(from)+' – '+stamp(offset)+' · №'+(index+1)+' ('+stamp(start)+' – '+stamp(end)+') · '+
-        [p.move==='in'?'приближение':p.move==='out'?'отдаление':'статика','масштаб ×'+p.zoom,framing,'граница — '+reason,color,p.transition==='fade'?'через чёрный':'стык',rate!==1&&'×'+rate].filter(Boolean).join(' · '))
+        ['@motion@',framing,'граница — '+reason,color,p.transition==='fade'?'через чёрный':'стык',rate!==1&&'×'+rate].filter(Boolean).join(' · '))
       if(words?.length&&styleOf(p).visible)lines.push('Субтитры '+stamp(from+Math.max(0,words[0].start-p.start)/rate)+' – '+stamp(Math.min(offset,from+(words.at(-1).end-p.start)/rate)))
       if(accent)lines.push('Акцент по смыслу '+stamp(key.at)+' · «'+key.text+'»')
       if(p.heading&&p.heading.at>=start&&p.heading.at<end)lines.push('Заголовок '+stamp(from+(p.heading.at-start)/rate)+' · '+p.heading.text)
@@ -223,6 +226,12 @@ async function creativePlan({group,guide:g,cmd,items,extra,topic,ref}){
       if(gap.end>gap.start)lines.push('Убрать тишину исходника '+stamp(gap.start)+' – '+stamp(gap.end))
       start=gap.end
     }
+    const shots=output.slice(firstShot)
+    connectShots(shots,c.zoom,cmd.move||$('move').value,g)
+    shots.forEach((p,i)=>{
+      const {from,to,base}=cameraCurve(p)
+      lines[shotLines[i]]=lines[shotLines[i]].replace('@motion@',motionName(p)+' · ×'+round2(base*from)+(from===to?'':' → ×'+round2(base*to)))
+    })
   }
   lines.unshift('Итого · '+output.length+' планов · '+stamp(offset)+' · в среднем '+stamp(offset/output.length))
   names.forEach((name,i)=>{

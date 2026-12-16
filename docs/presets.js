@@ -7,7 +7,7 @@ const subtitleStyles={
 }
 function presetStyle(key){
   const [,size,ink,accent,font,stroke,position]=subtitleStyles[key]
-  return {...defaults,preset:key,size,ink,accent,font,stroke,position}
+  return {...defaults,textMotion:({minimal:"fade",expert:"highlight",dynamic:"groups",premium:"pulse",podcast:"highlight"})[key],preset:key,size,ink,accent,font,stroke,position}
 }
 function presetSettings(style){
   return {highlight:style.preset!=='minimal',animated:['dynamic','podcast','expert'].includes(style.preset)}
@@ -23,7 +23,9 @@ function styleGallery(){
     g.fillRect(0,0,1080,370)
     const words=['Это','важный','момент'].map((text,i)=>({text,start:i,end:i+1}))
     const s=presetStyle(key)
-    paintGroup(g,{words,captions:presetSettings(s)},words[1],s,.1,185)
+    const sample={words,captions:presetSettings(s),start:0,end:3}
+    const cue=cuesFor(sample,s)[0]
+    renderCue(g,sample,cue,textFrame(cue,1.16,s),s,185)
     button.append(tile,name)
     button.onclick=()=>{
       stop();checkpoint();invalidate();closePlan()

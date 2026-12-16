@@ -102,6 +102,8 @@ $('scan').onclick=async()=>{
       'Провалы до чёрного · '+(dips.length?dips.join(' с, ')+' с':'не обнаружены')+'. Тип переходов и эффекты достоверно не определены.',
       'Возможные вставки по возврату к похожему кадру · '+inserts.length+(inserts.length?' (≈ '+Math.round(inserts.length*60/end)+'/мин) · '+inserts.map(r=>r.at+' с на '+r.len+' с').join(', '):''),
       audio.description].join('\n')
+    const tip=patternNote(referencePattern(reference.lens))
+    if(tip)report.textContent+='\n'+tip
     $('match').disabled=false
     $('match').checked=true
     closePlan()
@@ -160,9 +162,7 @@ function headingPaint(g,c,y){
   g.restore()
 }
 function camera(c,t){
-  let progress=clamp((t-c.start)/duration(c),0,1)
-  if(c.move==='out')progress=1-progress
-  const zoom=c.move==='in'||c.move==='out'?1+(progress*progress*(3-2*progress))*(c.travel??.16):1
+  const zoom=cameraScale(c,t)
   const color=colorOf(c)
   const [x,y,w,h]=crop(c)
   ctx.save()
@@ -192,7 +192,7 @@ async function overlayData(c,offset){
       heading={at,png:await new Promise(resolve=>canvas.toBlob(resolve))}
     }
   }
-  return {rolls,heading,rate,move:c.move,travel:c.travel,bans:c.bans,fade:canFade(c.bans)&&c.transition==='fade',grade:colorOf(c)}
+  return {rolls,heading,rate,move:c.move,curve:cameraCurve(c),travel:c.travel,bans:c.bans,fade:canFade(c.bans)&&c.transition==='fade',grade:colorOf(c)}
 }
 // Use Russian labels even when the browser's native file picker is in English.
 for(const id of ['reference','roll','music','sfx']){

@@ -66,8 +66,9 @@ function interpret(text){
     else if(/плавн.*переход/.test(s))cmd.transition='cut'
     else if(/исходн.*цвет|естественн.*цвет|сохрани.*цвет/.test(s))cmd.tone='plain'
     else if(/резк.*(переход|скле)/.test(s))cmd.transition='cut'
-    else if(/^(приблизь|приближение)|камер.*(движется|едет|идёт) к /.test(s))cmd.move='in'
-    else if(/^(отдали|отдаление)|камер.*(движется|едет|идёт) от /.test(s))cmd.move='out'
+    else if(/резк.*(?:крупност|приближ|зум)/.test(s))cmd.move='jump'
+    else if(/^(?:плавн\S* )?(приблизь|приближение)|камер.*(движется|едет|идёт) к /.test(s))cmd.move='in'
+    else if(/^(?:плавн\S* )?(отдали|отдаление)|камер.*(движется|едет|идёт) от /.test(s))cmd.move='out'
     else if(/^ускорь( видео)?$/.test(s))cmd.rate=1.25
     else if(/^замедли( видео)?$/.test(s))cmd.rate=.75
     else if(!styling&&(request||/^ч[её]рно[- ]бел/.test(s))&&/ч[её]рно[- ]бел|обесцвет/.test(s)&&!/титр|надпис|текст/.test(s))cmd.tone='mono'
@@ -127,12 +128,13 @@ function liveGuide(){
 }
 function enforceGuide(c,g){
   if(g.noTitle)delete c.heading
+  if(g.staticText)c.style={...c.style,textMotion:'static'}
   if(g.noStroke)c.style={...c.style,stroke:0}
   if(g.noAccent||g.staticText)c.captions={animated:!g.staticText,highlight:!g.noAccent,...c.captions,...(g.staticText?{animated:false}:{}),...(g.noAccent?{highlight:false}:{})}
   if(g.still||g.soft)delete c.cameraMoves
   if(g.natural||g.plain){c.tone='plain';delete c.grade}
   if(!canFade(g))c.transition='cut'
-  if(g.still){c.move='still';c.zoom=1}
+  if(g.still||g.soft&&c.move==='jump'){c.move='still';c.zoom=1;delete c.curve}
   if(g.normalRate)c.rate=1
   if(g.noText)c.style={...c.style,visible:false}
   if(g.continuous)c.rhythm=[]
@@ -164,7 +166,12 @@ function extraSuggestions(cmd,ref,profile,creative){
   if(ref)add('Референс · центр деталей '+ref.x+'%, цвет'+(ref.style?', оформление слов':'')+(ref.lens.length?', ритм склеек':'')+(ref.moves.some(Boolean)?', движение камеры':''),c=>{
     if(!creative)c.x=ref.x
     c.grade=ref.grade
-    if(!c.style?.preset)c.style={...c.style,...ref.style}
+    if(!c.style?.preset){
+      const style={...ref.style}
+      if(c.style?.inkChosen)delete style.ink
+      if(c.style?.accentChosen)delete style.accent
+      c.style={...c.style,...style}
+    }
     c.rhythm=ref.lens
     c.cameraMoves=ref.moves
   })
@@ -173,7 +180,7 @@ function extraSuggestions(cmd,ref,profile,creative){
     if(!value)continue
     const found=[...$(id).options].find(o=>o.value===String(value))
     const label=id==='rate'?'Скорость ×'+value:found?.textContent
-    add(label,c=>{c[id]=id==='rate'?+value:value;if(id==='tone')delete c.grade})
+    add(label,c=>{c[id]=id==='rate'?+value:value;if(id==='move'){delete c.curve;delete c.travel}if(id==='tone')delete c.grade})
   }
   return items
 }
@@ -193,7 +200,9 @@ async function directPlan(){
   const cmd=interpret(guide.positive)
   cmd.explanation=[]
   const topic=$('topic').value.trim(),headline=cmd.headline||$('headline').value.trim()
-  const ref=$('match').checked&&!guide.noReference?reference:null,profile=profiles.get($('clients').value)
+  const pattern=referencePattern(reference?.lens||[],$('keepLong').checked)
+  const ref=$('match').checked&&!guide.noReference&&reference?{...reference,lens:pattern.lens}:null,profile=profiles.get($('clients').value)
+  if(ref&&pattern.ignored.length)guide.explanation=patternNote(pattern)
   const extra=readExtras()
   if(guide.referenceRequested&&!ref&&!guide.noReference)guide.warnings.push('Референс не выбран или перенос выключен. Стиль не перенесён.')
   constrainBrief(cmd,guide,extra)
@@ -276,7 +285,7 @@ async function directPlan(){
     }
     if(guide.limits.length&&!items.length)items.push({label:'Применить ограничения · '+guide.limits.join(' · '),checked:true,owner:current,guide,change:()=>{}})
     review(current,items)
-    const info=[...guide.limits,...guide.warnings,...cmd.explanation,...cmd.unknown.map(s=>'Не выполнено или пока не поддерживается — '+s)]
+    const info=[...(guide.explanation?[guide.explanation]:[]),...guide.limits,...guide.warnings,...cmd.explanation,...cmd.unknown.map(s=>'Не выполнено или пока не поддерживается — '+s)]
     if(!guide.warnings.length&&$('automatic').checked&&items.length&&items.every(a=>a.checked)&&!cmd.unknown.length){
       applyDirector()
       note([...info,$('notice').textContent,'Удаление повторов и слов-паразитов требует отдельной проверки.'].join('\n'))
@@ -289,7 +298,7 @@ async function directPlan(){
 function rhythmParts(parts,track,offset){
   const output=[]
   for(const c of parts){
-    const len=runtime(c),lens=c.rhythm||[]
+    const first=output.length,len=runtime(c),lens=c.rhythm||[]
     const cuts=[],reasons=[]
     if(track.hits){
       for(const t of track.hits){
@@ -313,6 +322,7 @@ function rhythmParts(parts,track,offset){
       output.push(p)
       start=end
     }
+    if(lens.length||c.move==='jump')connectShots(output.slice(first),c.zoom,c.move)
     offset+=len
   }
   return output
@@ -358,7 +368,7 @@ function timelineText(output){
     enforceGuide(c,g)
     const start=at
     at+=runtime(c)
-    const move=c.move==='in'?'наезд':c.move==='out'?'отдаление':'статика'
+    const move=motionName(c)
     const why=c.reason||'границы фрагмента'
     return start.toFixed(2)+'–'+at.toFixed(2)+' с · '+move+' ×'+round2(c.zoom)+' · '+(c.transition==='fade'?'через чёрный':'стык')+' · '+why
   }).join('\n')

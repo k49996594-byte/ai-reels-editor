@@ -38,6 +38,8 @@ with tempfile.TemporaryDirectory() as folder,sync_playwright() as p:
       $('match').disabled=false
       $('match').checked=true
     }""")
+    if os.getenv('SPARSE_REFERENCE'):
+        t.evaluate('reference.lens=[35,5.84]; reference.end=40.84')
     t.select_option('#transition','fade')
     t.fill('#rules','Переходы через чёрный')
     t.fill('#brief','Смонтируй по референсу. Переходы через чёрный категорически запрещены. Без музыки и без вставок.')
@@ -75,7 +77,8 @@ with tempfile.TemporaryDirectory() as folder,sync_playwright() as p:
     t.click('#restoreProject')
     t.wait_for_function("$('storageInfo').textContent.includes('восстановлен')")
     assert t.evaluate("clips.map(c=>[c.start,c.end,c.move,c.zoom,c.transition,c.words.length])")==rows
-    assert t.evaluate("clips.every(c=>c.style.preset==='dynamic'&&c.v===current.v)&&$('roll').files.length===1&&$('music').files.length===1&&reference.lens.length===5")
+    assert t.evaluate("clips.every(c=>c.style.preset==='dynamic'&&c.v===current.v)&&$('roll').files.length===1&&$('music').files.length===1")
+    assert t.evaluate('reference.lens')==([35,5.84] if os.getenv('SPARSE_REFERENCE') else [4.8,6.4,5.6,7.2,5.2])
     # Intentionally corrupt transition state after restoration to exercise render guard.
     t.evaluate("clips.forEach(c=>c.transition='fade')")
     t.click('#save')
