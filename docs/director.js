@@ -116,9 +116,22 @@ async function resolveBrief(cmd){
   })
 }
 // Apply constraints both before proposing effects and after merging every source of settings.
+function liveGuide(){
+  const guide=creativeGuide($('rules').value+'\n\n'+$('brief').value)
+  for(const box of document.querySelectorAll('[data-ban]:checked')){
+    guide[box.dataset.ban]=true
+    guide.limits.push(box.parentElement.textContent.trim())
+  }
+  guide.limits=[...new Set(guide.limits)]
+  return guide
+}
 function enforceGuide(c,g){
+  if(g.noTitle)delete c.heading
+  if(g.noStroke)c.style={...c.style,stroke:0}
+  if(g.noAccent||g.staticText)c.captions={animated:!g.staticText,highlight:!g.noAccent,...c.captions,...(g.staticText?{animated:false}:{}),...(g.noAccent?{highlight:false}:{})}
+  if(g.still||g.soft)delete c.cameraMoves
   if(g.natural||g.plain){c.tone='plain';delete c.grade}
-  if(g.noFade||g.soft||g.plain)c.transition='cut'
+  if(!canFade(g))c.transition='cut'
   if(g.still){c.move='still';c.zoom=1}
   if(g.normalRate)c.rate=1
   if(g.noText)c.style={...c.style,visible:false}
@@ -147,11 +160,11 @@ async function headlineAt(topic,words,c){
 function extraSuggestions(cmd,ref,profile,creative){
   const items=[]
   const add=(label,change)=>items.push({label,checked:true,change})
-  if(profile)add('Оформление клиента «'+$('clients').value+'»',c=>c.style={...profile.style})
+  if(profile)add('Оформление клиента «'+$('clients').value+'»',c=>{c.style={...profile.style};if(c.style.preset)c.captions=presetSettings(c.style)})
   if(ref)add('Референс · центр деталей '+ref.x+'%, цвет'+(ref.style?', оформление слов':'')+(ref.lens.length?', ритм склеек':'')+(ref.moves.some(Boolean)?', движение камеры':''),c=>{
     if(!creative)c.x=ref.x
     c.grade=ref.grade
-    c.style={...c.style,...ref.style}
+    if(!c.style?.preset)c.style={...c.style,...ref.style}
     c.rhythm=ref.lens
     c.cameraMoves=ref.moves
   })
@@ -176,8 +189,7 @@ async function directPlan(){
   const isActive=()=>jobAI===id
   const group=$('allClips').checked?[...clips]:[current]
   const creative=$('mode').value==='creative'
-  const brief=$('rules').value+'\n'+$('brief').value
-  const guide=creativeGuide(brief)
+  const guide=liveGuide()
   const cmd=interpret(guide.positive)
   cmd.explanation=[]
   const topic=$('topic').value.trim(),headline=cmd.headline||$('headline').value.trim()
@@ -231,7 +243,7 @@ async function directPlan(){
       const ops=extraSuggestions(cmd,ref,profile,creative)
       ops.push(...suggestions(c,local,words,quiet,recognized))
       cmd.unknown.push(...local.unknown)
-      if(headline&&!placed){
+      if(headline&&!placed&&!guide.noTitle){
         const at=await headlineAt(topic,words,c)
         if(!isActive())return
         if(at!=null){
@@ -246,7 +258,7 @@ async function directPlan(){
         items.push(op)
       }
     }
-    if(headline&&!placed)cmd.unknown.push('Место для заголовка не найдено')
+    if(headline&&!placed&&!guide.noTitle)cmd.unknown.push('Место для заголовка не найдено')
     if(creative){
       asr?.terminate()
       asr=null
@@ -262,6 +274,7 @@ async function directPlan(){
       const label=[extra.music&&'Музыка '+Math.round(extra.volume*100)+'%',extra.hits&&'ритм по ударам',extra.sfx&&'эффект с '+extra.hit+' с',extra.rolls.length&&'вставок '+extra.rolls.length+' с '+extra.rolls[0].start+' с'].filter(Boolean).join(' · ')
       items.push({label:label||'Убрать вставки и добавленный звук',global:extra,checked:true,change:()=>{}})
     }
+    if(guide.limits.length&&!items.length)items.push({label:'Применить ограничения · '+guide.limits.join(' · '),checked:true,owner:current,guide,change:()=>{}})
     review(current,items)
     const info=[...guide.limits,...guide.warnings,...cmd.explanation,...cmd.unknown.map(s=>'Не выполнено или пока не поддерживается — '+s)]
     if(!guide.warnings.length&&$('automatic').checked&&items.length&&items.every(a=>a.checked)&&!cmd.unknown.length){
@@ -277,32 +290,37 @@ function rhythmParts(parts,track,offset){
   const output=[]
   for(const c of parts){
     const len=runtime(c),lens=c.rhythm||[]
-    const cuts=[]
+    const cuts=[],reasons=[]
     if(track.hits){
       for(const t of track.hits){
         const point=t-offset
         if(point-(cuts.at(-1)||0)>=.65&&len-point>.35)cuts.push(point)
       }
     }else if(lens.length){
-      for(let t=lens[0],i=1;t<len-.3&&i<100;t+=lens[i++%lens.length])if(t-(cuts.at(-1)||0)>.32)cuts.push(t)
+      for(const point of timedCuts(c,c.start,c.end,lens,0,offset)){
+        cuts.push((point.t-c.start)/(c.rate||1))
+        reasons.push('ритм образца · '+point.why)
+      }
     }
     let start=c.start
     for(const [i,t] of [...cuts,len].entries()){
       const end=t===len?c.end:c.start+t*(c.rate||1)
       const move=c.move||c.cameraMoves?.[i%c.cameraMoves.length]
       const zoom=!c.cameraMoves&&i%2?Math.min(3,c.zoom*1.14):c.zoom
-      output.push({...c,start,end,move,zoom,rhythm:[]})
+      const p={...c,start,end,move,zoom,rhythm:[]}
+      if(lens.length)frameShot(p,i,cuts.length+1,false,c.cameraMoves?.[i%c.cameraMoves.length],c.move,{})
+      if(cuts.length)p.reason=reasons[i]||(i===cuts.length?'конец фрагмента':'удар музыки')
+      output.push(p)
       start=end
     }
     offset+=len
   }
   return output
 }
-function applyDirector(){
-  const chosen=planItems.filter(a=>a.input.checked)
-  if(!chosen.length)return note('Отметьте изменения в плане.')
+function composeDirector(chosen){
+  if(!chosen.length)return null
   const track=chosen.find(a=>a.global)?.global||backing
-  if(chosen[0].proposal)return commitDirector(chosen[0].proposal)
+  if(chosen[0].proposal)return chosen[0].proposal
   const output=[]
   let focus
   for(const source of clips){
@@ -314,13 +332,13 @@ function applyDirector(){
     if(guide)enforceGuide(c,guide)
     let start=c.start
     const parts=[]
-    const cuts=ops.filter(a=>!a.change).sort((a,b)=>a.start-b.start)
+    const cuts=ops.filter(a=>!a.change&&!guide?.continuous).sort((a,b)=>a.start-b.start)
     for(const cut of cuts){
       if(cut.start-start>=.1)parts.push({...c,start,end:cut.start})
       start=Math.max(start,cut.end)
     }
     if(c.end-start>=.1)parts.push({...c,start})
-    if(!parts.length)return note('Слишком короткий остаток. Снимите часть отметок.')
+    if(!parts.length)return null
     if(cuts.length)parts.forEach(p=>{
       p.smooth=true
       if(p.words)p.words=p.words.filter(w=>Math.min(w.end,p.end)-Math.max(w.start,p.start)>.03)
@@ -330,11 +348,51 @@ function applyDirector(){
     if(guide)for(const piece of arranged)enforceGuide(piece,guide)
     output.push(...arranged)
   }
-  commitDirector({output,track,focus})
+  return {output,track,focus}
+}
+function timelineText(output){
+  let at=0
+  const g=liveGuide()
+  return output.map(source=>{
+    const c={...source}
+    enforceGuide(c,g)
+    const start=at
+    at+=runtime(c)
+    const move=c.move==='in'?'наезд':c.move==='out'?'отдаление':'статика'
+    const why=c.reason||'границы фрагмента'
+    return start.toFixed(2)+'–'+at.toFixed(2)+' с · '+move+' ×'+round2(c.zoom)+' · '+(c.transition==='fade'?'через чёрный':'стык')+' · '+why
+  }).join('\n')
+}
+function updateTiming(){
+  const chosen=planItems.filter(a=>a.input.checked)
+  const composition=composeDirector(chosen)
+  $('timing').textContent=composition&&!chosen[0]?.proposal?timelineText(composition.output):''
+}
+function showRecord(record){
+  $('planRecord').textContent=record||''
+  $('lastPlan').hidden=!record
+}
+function applyDirector(){
+  const chosen=planItems.filter(a=>a.input.checked)
+  if(!chosen.length)return note('Отметьте изменения в плане.')
+  const result=composeDirector(chosen)
+  if(!result)return note('Слишком короткий остаток. Снимите часть отметок.')
+  const skipped=planItems.filter(a=>!a.input.checked).map(a=>'Пропущено · '+a.label)
+  const status=$('notice').textContent.split('\n').filter(line=>/не выполнено|не поддерживается|неясное|не перенесён/i.test(line))
+  const record=[...chosen.map(a=>a.label),...liveGuide().limits,...skipped,...status]
+  if(!chosen[0].proposal)record.push(timelineText(result.output))
+  commitDirector(result)
+  showRecord(record.join('\n'))
 }
 function commitDirector({output,track,focus}){
+  const limits=limitsOf(liveGuide())
+  for(const [i,clip] of output.entries()){
+    const p={...clip,bans:limits}
+    enforceGuide(p,limits)
+    output[i]=p
+  }
   checkpoint();invalidate()
-  backing={...track,hits:null}
+  backing=allowedAudio({...track,hits:null},limits)
   clips.splice(0,clips.length,...output)
   closePlan()
   select(clips[focus??clips.indexOf(current)]||clips[0])
@@ -343,6 +401,7 @@ function commitDirector({output,track,focus}){
 $('plan').onclick=directPlan
 $('apply').onclick=applyDirector
 $('abort').addEventListener('click',releaseLanguage)
+$('bans').oninput=closePlan
 $('allClips').onchange=$('mode').onchange=closePlan
 for(const s of ['Плавные переходы','Приблизь камеру','Скорость 1,25','Заголовок: Моя история']){
   const b=document.createElement('button')

@@ -1,6 +1,7 @@
-importScripts('ffmpeg-core.js')
-onmessage=async({data:{parts,backing}})=>{
+importScripts('guard.js?v=15','ffmpeg-core.js')
+onmessage=async({data:{parts,backing,limits}})=>{
   try{
+    backing=allowedAudio(backing,limitsOf(limits,...parts.map(p=>p.bans)))
     const ff=await createFFmpegCore()
     const fs=ff.FS
     const log=[]
@@ -11,6 +12,7 @@ onmessage=async({data:{parts,backing}})=>{
     }
     let list=''
     for(const [i,p] of parts.entries()){
+      guardPart(p,limitsOf(limits,p.bans))
       postMessage({status:'Экспорт фрагмента '+(i+1)+' из '+parts.length+'…'})
       fs.writeFile('source',new Uint8Array(await p.file.arrayBuffer()))
       fs.writeFile('text.png',new Uint8Array(await p.png.arrayBuffer()))
@@ -40,8 +42,9 @@ onmessage=async({data:{parts,backing}})=>{
       const rate=p.rate||1
       const filters=['crop='+[w,h,x,y].join(':'),'setpts=(PTS-STARTPTS)/'+rate,'fps=30','scale=1080:1920','setsar=1']
       if(p.move==='in'||p.move==='out'){
-        const fraction='on/'+Math.max(1,Math.round(p.len*30))
-        const zoom=p.move==='in'?'1+0.16*'+fraction:'1.16-0.16*'+fraction
+        const f='min(1,on/'+Math.max(1,Math.round(p.len*30)-1)+')'
+        const ease='('+f+'*'+f+'*(3-2*'+f+'))'
+        const zoom='1+'+(p.travel??.16)+'*'+(p.move==='in'?ease:'(1-'+ease+')')
         filters.push("zoompan=z='"+zoom+"':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=1080x1920:fps=30")
       }
       if(p.grade)filters.push('eq=brightness='+p.grade.light+':saturation='+p.grade.sat+':contrast='+(p.grade.contrast||1))

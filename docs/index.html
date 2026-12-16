@@ -1,9 +1,16 @@
 <!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:,"><title>Кадр • Монтаж Reels</title>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=15">
 <header><strong><i>▶</i> Кадр</strong><a class="jump" href="#assistant">✦ ИИ-монтажёр</a><small>● &nbsp; Обработка на устройстве</small><button id="save" disabled>↓ &nbsp; Экспорт MP4</button></header>
 <main>
+<details id="local"><summary>Мои проекты · сохранить или открыть</summary>
+<p>Копия содержит медиа, монтаж, текст задания и настройки. Сохраните вручную перед закрытием. Очистка данных сайта удаляет копии. На общем устройстве они доступны другим пользователям этого браузера.</p>
+<fieldset disabled id="library"><label>Название<input id="projectName" maxlength="90" placeholder="Мой ролик"></label>
+<button id="storeProject">Сохранить</button>
+<label>На этом устройстве<select id="projects"></select></label>
+<button id="restoreProject">Открыть</button><button id="deleteProject">Удалить копию</button></fieldset>
+<p role="status" id="storageInfo"></p></details>
 <div id="importInfo" role="status" hidden><span id="importText"></span> <progress id="importProgress" max="1" aria-label="Конвертация видео"></progress> <button hidden id="cancelImport">Остановить импорт</button></div>
 <fieldset id="desk">
 <section><h2>Фрагменты <output id="count">0</output></h2>
@@ -68,6 +75,9 @@
 <p>Нажмите «ИИ-монтаж» ниже, чтобы добавить настройки в план. Если выбран референс, анализ запустится автоматически. Вставки заменяют изображение, сохраняя голос. Их время считается от начала готового ролика. Полный просмотр со звуком и эффектами доступен после экспорта MP4.</p>
 </fieldset>
 <fieldset id="ai" disabled>
+<section id="looks"><h3>Стиль субтитров</h3>
+<p>Выберите образец для активного фрагмента. Отметьте «Все фрагменты» в задании, чтобы оформить весь ролик.</p>
+<div id="presets"></div></section>
 <section id="moments">
 <h3>Лучшие моменты</h3>
 <p>Выберите один длинный фрагмент и язык записи в разделе «Речь». Используем готовую расшифровку или запустим Whisper. Модель E5 сравнит предложения на устройстве (до 155 МБ при первой загрузке).</p>
@@ -102,6 +112,17 @@
 </div>
 <div><h3>03 &nbsp; Техническое задание</h3>
 <textarea id="brief" rows="4" aria-label="Техническое задание" placeholder="Убери паузы длиннее 1 с&#10;Добавь субтитры&#10;Выдели слово радуга"></textarea>
+<details id="bans"><summary>Обязательные запреты</summary>
+<p>Действуют на весь ролик, включая экспорт. Чтобы снять запрет после применения, обновите задание и заново примените план.</p>
+<label><input type="checkbox" id="banFade" data-ban="noFade"> Без переходов через чёрный</label>
+<label><input type="checkbox" id="banMotion" data-ban="still"> Без приближений и отдалений</label>
+<label><input type="checkbox" id="banGrade" data-ban="natural"> Без цветокоррекции</label>
+<label><input type="checkbox" id="banCut" data-ban="continuous"> Без новых склеек</label>
+<label><input type="checkbox" id="banRate" data-ban="normalRate"> Без изменения скорости</label>
+<label><input type="checkbox" id="banMusic" data-ban="noMusic"> Без музыки</label>
+<label><input type="checkbox" id="banRoll" data-ban="noRoll"> Без вставок</label>
+<label><input type="checkbox" id="banText" data-ban="noText"> Без автосубтитров</label>
+</details>
 <label>Разбор задания<select id="mode"><option value="simple">Быстрый · без модели</option><option value="semantic">По смыслу · E5, около 155 МБ</option><option value="creative">Свободное ТЗ · E5</option></select></label>
 <p id="creativeHint" hidden>Опишите настроение и темп. Главную мысль укажите в поле темы. Для вставок используйте описательные имена файлов. E5 сравнивает смысл текста и речи с образцами, сложные условия может упустить. План всегда требует просмотра. При отсутствии слов запустится распознавание.</p>
 <label><input id="allClips" type="checkbox"> Все фрагменты</label>
@@ -114,13 +135,14 @@
 <button id="proof">Проверить текст и пунктуацию</button>
 <p>Подсказки по словарю, контексту и паузам. Перед применением прослушайте фразу и отметьте только верные правки.</p>
 <div id="proofList" aria-live="polite"></div><p>Время в исходнике, секунды. Нажмите ▶ для проверки. Звёздочка выделяет ключевое слово цветом. Сверьте текст и границы с голосом.</p><div id="words"></div></div>
-<div id="review" hidden><h3>План монтажа</h3><p>Отметьте нужные изменения. Повторы и слова-паразиты требуют проверки. При нарезке оставляем короткие отступы у границ речи.</p><div id="changes" style="white-space:pre-line"></div><button id="apply">Применить выбранное</button> <button id="dismiss">Закрыть план</button></div>
+<div id="review" hidden><h3>План монтажа</h3><p>Отметьте нужные изменения. Повторы и слова-паразиты требуют проверки. При нарезке оставляем короткие отступы у границ речи.</p><div id="timing" class="timeline"></div><div id="changes" style="white-space:pre-line"></div><button id="apply">Применить выбранное</button> <button id="dismiss">Закрыть план</button></div>
 </fieldset>
 <div id="busy" hidden><progress id="speechProgress" max="1" aria-label="Обработано аудио"></progress> <span role="status" id="phase"></span> <button id="abort">Остановить</button></div>
 <p id="speechReport" role="status"></p>
 <p id="notice" role="status"></p>
+<details id="lastPlan" hidden><summary>Отчёт о последнем применении</summary><div id="planRecord"></div></details>
 </section>
-<footer>MP4 &nbsp; / &nbsp; 1080 × 1920 &nbsp; / &nbsp; 30 кадров/с<p>Проект хранится до закрытия или обновления вкладки.</p><a class="license" href="GPL-2.txt">FFmpeg.wasm · GPL 2+</a></footer>
+<footer>MP4 &nbsp; / &nbsp; 1080 × 1920 &nbsp; / &nbsp; 30 кадров/с<p>Сохраните изменения перед закрытием вкладки.</p><a class="license" href="GPL-2.txt">FFmpeg.wasm · GPL 2+</a></footer>
 <div role="status" id="status"></div><button id="cancel" hidden>Отменить экспорт</button>
 <div id="result" hidden><video controls playsinline></video><a download="reel.mp4">Скачать MP4</a></div>
-</main><script src="app.js?v=9"></script><script src="ai.js?v=7"></script><script src="reference.js?v=1"></script><script src="studio.js?v=4"></script><script src="director.js?v=8"></script><script src="creative.js?v=3"></script><script src="moments.js?v=6"></script><script src="proof.js?v=1"></script></html>
+</main><script src="guard.js?v=15"></script><script src="rhythm.js?v=15"></script><script src="app.js?v=15"></script><script src="ai.js?v=15"></script><script src="reference.js?v=15"></script><script src="studio.js?v=15"></script><script src="director.js?v=15"></script><script src="creative.js?v=15"></script><script src="moments.js?v=15"></script><script src="proof.js?v=15"></script><script src="presets.js?v=15"></script><script src="projects.js?v=15"></script></html>

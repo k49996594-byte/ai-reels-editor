@@ -10,7 +10,7 @@ function release(old){
   for(const {v} of old)if(!used.has(v))URL.revokeObjectURL(v.src)
 }
 function checkpoint(){
-  historyStack.push({backing,clips:clips.map(c=>({...c})),index:clips.indexOf(current),t:current?.v.currentTime})
+  historyStack.push({record:$('planRecord').textContent,backing,clips:clips.map(c=>({...c})),index:clips.indexOf(current),t:current?.v.currentTime})
   if(historyStack.length>15)release(historyStack.shift().clips)
   $('undo').disabled=false
 }
@@ -35,9 +35,11 @@ function syncAI(force=false){
   $('transcript').hidden=true
   if(!c)return
   for(const [id,value] of Object.entries(styleOf(c))){
+    if(!$(id))continue
     if(id==='visible')$(id).checked=value
     else $(id).value=value
   }
+  for(const b of $('presets').children)b.setAttribute('aria-pressed',b.dataset.style===c.style?.preset)
   ;(c.words||[]).forEach((word,i)=>{
     if(!inside(c,word))return
     $('transcript').hidden=false
@@ -81,6 +83,7 @@ function syncAI(force=false){
 $('undo').onclick=()=>{
   const state=historyStack.pop()
   invalidate()
+  showRecord(state.record)
   backing=state.backing
   release(clips.splice(0,clips.length,...state.clips))
   select(clips[state.index],state.t)
@@ -93,6 +96,7 @@ for(const [id,value] of Object.entries(defaults)){
     if(!input.dirty)checkpoint()
     input.dirty=true
     invalidate()
+    closePlan()
     current.style={...current.style,[id]:id==='visible'?input.checked:typeof value==='number'?+input.value:input.value}
     draw()
   }
@@ -121,9 +125,10 @@ function paintGroup(g,c,w,s,t,y){
   while(end<words.length&&end<start+3&&!boundary(end))end++
   const line=words.slice(start,end)
   g.save()
-  g.font='700 '+s.size+'px '+s.font
+  g.font=(s.preset==='premium'?'italic 600 ':s.preset==='minimal'?'500 ':'700 ')+s.size+'px '+s.font
   const gap=g.measureText(' ').width
-  const widths=line.map(v=>g.measureText(v.text).width)
+  const display=word=>s.preset==='dynamic'?word.text.toUpperCase():word.text
+  const widths=line.map(v=>g.measureText(display(v)).width)
   const width=widths.reduce((sum,v)=>sum+v,0)+gap*(line.length-1)
   const scale=Math.min(1,920/Math.max(width,1))
   g.translate(540,y)
@@ -136,15 +141,28 @@ function paintGroup(g,c,w,s,t,y){
   g.shadowColor='rgba(0,0,0,.65)'
   g.shadowBlur=9
   g.shadowOffsetY=3
+  function pill(left,w,fill,pad){
+    g.save()
+    g.shadowBlur=0
+    g.shadowOffsetY=0
+    g.fillStyle=fill
+    g.beginPath()
+    g.roundRect(left-pad,-s.size*.72,w+pad*2,s.size*1.42,20)
+    g.fill()
+    g.restore()
+  }
+  if(s.preset==='expert')pill(-width/2,width,'#0e192ee8',32)
+  if(s.preset==='podcast')pill(-width/2,width,'#120f21de',24)
   let x=-width/2
   for(const [i,word] of line.entries()){
     const active=word===w&&c.captions.highlight
     const dy=active&&c.captions.animated?Math.max(0,4-60*t):0
+    if(active&&s.preset==='podcast')pill(x,widths[i],'#713eca',gap*.45)
     g.fillStyle=active?s.accent:s.ink
     if(active&&word.key)g.shadowBlur=13
     else g.shadowBlur=9
-    if(s.stroke)g.strokeText(word.text,x,dy)
-    g.fillText(word.text,x,dy)
+    if(s.stroke)g.strokeText(display(word),x,dy)
+    g.fillText(display(word),x,dy)
     x+=widths[i]+gap
   }
   g.restore()
@@ -365,7 +383,20 @@ function review(c,items){
     const input=item.input=document.createElement('input')
     input.type='checkbox'
     input.checked=!!item.checked
+    input.onchange=updateTiming
     label.append(input,item.label)
+    if(item.proposal){
+      const details=document.createElement('div')
+      details.className='timeline'
+      for(const text of item.label.split('\n')){
+        const line=document.createElement('div')
+        line.textContent=text
+        if(/^\d+\.\d+ с –/.test(text))line.className='shot'
+        if(/^Не /.test(text))line.className='warning'
+        details.append(line)
+      }
+      label.replaceChildren(input,'Применить весь план',details)
+    }
     if(!item.change){
       if(!item.owner||item.owner===c)row.append(listen(c,()=>item.start,()=>item.end))
       label.append(' · удалить '+item.start.toFixed(2)+'–'+item.end.toFixed(2)+' с')
@@ -373,6 +404,7 @@ function review(c,items){
     row.append(label)
     $('changes').append(row)
   }
+  updateTiming()
 }
 $('dismiss').onclick=()=>{closePlan();note('')}
 async function analyze(cmd,direct=false){

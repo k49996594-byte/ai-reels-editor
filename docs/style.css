@@ -100,3 +100,24 @@ input::file-selector-button{background:#343743;color:white;border:0;border-radiu
 #proofList strong{font:600 15px system-ui;letter-spacing:0;color:var(--mint)}
 #proofList small{display:block;margin:4px 0}
 #proofList button{margin:5px 0}
+#local{margin:0 0 16px;padding:14px 20px;background:#1b1c24;border:1px solid #30313a;border-radius:16px}
+#local summary{color:var(--mint);font-weight:600}
+#library{display:flex;flex-wrap:wrap;align-items:end;gap:12px}
+#library label{flex:1;min-width:min(210px,100%)}
+#library input,#library select{margin:6px 0 0;border-radius:10px;padding:10px;color:white;background:#111218;border:1px solid #383946}
+#storeProject{background:var(--mint);color:#102620}
+#looks{margin:16px 0}
+#presets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:10px}
+#presets button{padding:6px 6px 12px;background:#272936;border:1px solid #404250;font-size:13px}
+#presets button[aria-pressed=true]{border-color:var(--mint);color:var(--mint)}
+#presets canvas{height:auto;margin-bottom:9px;border-radius:6px}
+#changes{max-height:54vh}
+#changes label{min-width:0;overflow-wrap:anywhere}
+.timeline{font-size:14px;color:#c4c8d9}
+.timeline>div{padding:4px 8px}
+.timeline .shot{border-left:3px solid var(--mint);margin-top:12px;padding:12px;background:#272936;color:white}
+.timeline .warning{color:#ffd494}
+#timing,#planRecord{white-space:pre-line;max-height:34vh;overflow:auto;line-height:1.7}
+#timing:not(:empty),#planRecord{margin:14px 0;padding:12px;border-radius:12px;background:#111218;color:#c4c8d9}
+#bans{margin:10px 0 18px}
+#bans summary{color:#ffd494}

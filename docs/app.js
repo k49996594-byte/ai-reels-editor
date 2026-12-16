@@ -298,7 +298,7 @@ $('save').onclick=async()=>{
   message('Подготовка экспорта… Оставьте вкладку открытой.')
   const fail=()=>finish('Ошибка экспорта. Попробуйте короткое видео MP4 и проверьте доступную память.')
   try{
-    const job=worker=new Worker('export.js?v=7')
+    const job=worker=new Worker('export.js?v=15')
     job.onerror=fail
     job.onmessage=({data})=>{
       if(data.error)return fail()
@@ -310,7 +310,10 @@ $('save').onclick=async()=>{
       $('result').scrollIntoView()
     }
     const parts=[]
-    for(const c of clips){
+    const limits=limitsOf(liveGuide())
+    for(const source of clips){
+      const c={...source,bans:limitsOf(source.bans,limits)}
+      enforceGuide(c,c.bans)
       const layer=document.createElement('canvas')
       layer.width=1080
       layer.height=1920
@@ -323,6 +326,6 @@ $('save').onclick=async()=>{
       if(job!==worker)return
       parts.push({...overlay,...subtitles,smooth:c.smooth,file:c.original||c.file,start:c.start,len:runtime(c),crop:crop(c,c.sourceSize),png})
     }
-    job.postMessage({parts,backing})
+    job.postMessage({parts,backing:allowedAudio(backing,limits),limits})
   }catch{fail()}
 }

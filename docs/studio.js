@@ -162,7 +162,7 @@ function headingPaint(g,c,y){
 function camera(c,t){
   let progress=clamp((t-c.start)/duration(c),0,1)
   if(c.move==='out')progress=1-progress
-  const zoom=c.move==='in'||c.move==='out'?1+progress*.16:1
+  const zoom=c.move==='in'||c.move==='out'?1+(progress*progress*(3-2*progress))*(c.travel??.16):1
   const color=colorOf(c)
   const [x,y,w,h]=crop(c)
   ctx.save()
@@ -192,7 +192,7 @@ async function overlayData(c,offset){
       heading={at,png:await new Promise(resolve=>canvas.toBlob(resolve))}
     }
   }
-  return {rolls,heading,rate,move:c.move,fade:c.transition==='fade',grade:colorOf(c)}
+  return {rolls,heading,rate,move:c.move,travel:c.travel,bans:c.bans,fade:canFade(c.bans)&&c.transition==='fade',grade:colorOf(c)}
 }
 // Use Russian labels even when the browser's native file picker is in English.
 for(const id of ['reference','roll','music','sfx']){
